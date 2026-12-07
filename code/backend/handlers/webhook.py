@@ -24,6 +24,20 @@ def _resp(code: int, body: dict) -> dict:
     return {"statusCode": code, "headers": {"content-type": "application/json"}, "body": json.dumps(body)}
 
 
+def _is_order_event(raw_bytes: bytes) -> bool:
+    """Ruteo por la metadata que NOSOTROS pusimos al crear el QR (metadata.externalMetadata.orderId), no por
+    buscar b"orderId" en el cuerpo crudo: el concepto lleva el nombre de la tanda (texto del usuario) y otros
+    campos podrían contenerlo (hallazgo G-2). Parsear aquí sin verificar es seguro: ambos servicios verifican la
+    firma antes de usar nada; si el JSON es inválido va a tandas, que responde 401/400 según la firma."""
+    try:
+        ev = json.loads(raw_bytes)
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        return False
+    meta = ev.get("metadata") if isinstance(ev, dict) else None
+    ext = meta.get("externalMetadata") if isinstance(meta, dict) else None
+    return isinstance(ext, dict) and "orderId" in ext and "tandaId" not in ext
+
+
 def lambda_handler(event, context=None):
     raw = event.get("body") or ""
     if event.get("isBase64Encoded"):
@@ -37,7 +51,7 @@ def lambda_handler(event, context=None):
     headers = event.get("headers") or {}
     try:
         secret = wiring.get_secrets()["PEY_WEBHOOK_SECRET"]
-        if b"orderId" in raw_bytes:  # eventos de órdenes (bounties)
+        if _is_order_event(raw_bytes):  # eventos de órdenes (bounties)
             result = wiring.get_orders().handle_webhook(headers, raw, secret)
             return _resp(200, result)
         result = wiring.get_service().handle_webhook(headers, raw, secret)

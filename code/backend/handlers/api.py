@@ -23,7 +23,7 @@ import re
 import time
 
 from tanda_core.logs import log
-from tanda_core.security import RateLimited, RateLimiter
+from tanda_core.security import RateLimited, RateLimiter, app_secret_ok
 from tanda_core.service import TandaError
 from tanda_core.validation import MAX_BODY_BYTES
 
@@ -113,7 +113,12 @@ def _auth(event, svc, limiter: RateLimiter, secret: str, tanda_id: str) -> str:
 def _route(event, method: str, path: str, svc, secret: str, limiter: RateLimiter):
     if path == "/health":
         return _resp(200, {"ok": True})
-    if path == "/orders" or path.startswith("/orders/"):
+    is_orders = path == "/orders" or path.startswith("/orders/")
+    if (is_orders or (method == "POST" and path != "/tandas")) and not app_secret_ok(secret):
+        # fail-closed (hallazgo G-1): sin APP_SECRET válido no se emiten ni aceptan tokens de miembro/tienda
+        log("server_misconfigured", "error", reason="APP_SECRET")
+        raise TandaError("server_misconfigured", "El servicio no está configurado; intenta más tarde.", http_status=503)
+    if is_orders:
         return orders_api.route(event, method, path, _parse_body(event) if method == "POST" else {}, secret, _resp)
     body = _parse_body(event) if method == "POST" else {}
     ip = _source_ip(event)

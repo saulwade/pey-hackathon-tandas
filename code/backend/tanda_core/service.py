@@ -463,6 +463,8 @@ class TandaService:
         paid_cents = pf.event_amount_cents(event)
         if paid_cents is None:
             return {"status": "unmatched", "reason": "monto ilegible"}
+        if c.status == CONTRIB_MISMATCH and c.transaction_id == tx_id:
+            return {"status": "duplicate", "transactionId": tx_id}  # reintento de Pey: sin eventos repetidos
         if paid_cents != c.expected_cents:
             if not self.repo.claim_transaction(tx_id, key) and self.repo.get_tx_key(tx_id) != key:
                 return {"status": "duplicate_other", "transactionId": tx_id}
@@ -471,13 +473,20 @@ class TandaService:
                 self._event(tid, "payment_mismatch", round=rnd, expected=c.expected_cents, got=paid_cents)
             return {"status": "mismatch", "expected": c.expected_cents, "got": paid_cents}
         date_paid = pf.event_date_paid(event)
-        if self.verify_with_api and self.pey is not None:
+        if self.verify_with_api:
+            if self.pey is None:
+                # fail-closed (hallazgo G-4): sin cliente Pey no hay fuente de verdad; el webhook solo NO acredita
+                log("webhook_unverifiable", "error", reason="pey_not_configured")
+                return {"status": "not_confirmed", "transactionId": tx_id}
             try:
                 tx = self.pey.get_transaction(tx_id)
             except PeyError as exc:
                 log("webhook_verify_failed", "warning", peyStatus=exc.status, peyType=exc.type)
                 raise TandaError("pey_verify_failed", f"{exc.type}") from exc  # -> 500 para que Pey reintente
             if not pf.tx_is_paid(tx) or pf.tx_amount_cents(tx) != c.expected_cents:
+                return {"status": "not_confirmed", "transactionId": tx_id}
+            if not self._tx_matches(tx, tid, rnd, mid):
+                log("webhook_tx_mismatch", "warning", tanda=tid, round=rnd)
                 return {"status": "not_confirmed", "transactionId": tx_id}
             date_paid = date_paid or pf.tx_date_paid(tx)
         if not self.repo.claim_transaction(tx_id, key) and self.repo.get_tx_key(tx_id) != key:
@@ -495,6 +504,19 @@ class TandaService:
         self._event(tid, "contribution_paid", round=rnd, member=mid, on_time=c.paid_on_time, tracking=c.tracking_key)
         self._maybe_fund_round(tid, rnd)
         return {"status": "paid", "transactionId": tx_id, "round": rnd}
+
+    @staticmethod
+    def _tx_matches(tx: dict, tid: str, rnd: int, mid: str) -> bool:
+        """Defensa en profundidad (hallazgo G-3): si GET /transaction trae nuestra metadata, debe ser la de ESTA
+        cuota. Así un tx real pagado de otra cuota/orden no se acredita aquí aunque el webhook (p.ej. firmado con un
+        whsec filtrado) lo diga. Si Pey no devuelve metadata, se acepta (forma no verificada en producción)."""
+        ext = pf.tx_external_metadata(tx)
+        if not ext:
+            return True
+        if "orderId" in ext:
+            return False
+        want = {"tandaId": tid, "round": str(rnd), "memberId": mid}
+        return all(str(ext[k]) == v for k, v in want.items() if k in ext)
 
     @staticmethod
     def _deadline_ts(r: Round, t: Tanda) -> int:

@@ -31,6 +31,7 @@ from tanda_core import webhooks
 from tanda_core.logs import log
 from tanda_core.models import to_pesos
 from tanda_core.pey_client import PeyClient, PeyError, PeyUnknownOutcome
+from tanda_core.security import app_secret_ok
 
 from . import pey_fields
 from .store import OrdersStore, index_sk
@@ -56,7 +57,7 @@ def store_token(app_secret: str, store_id: str) -> str:
 
 
 def check_store(app_secret: str, store_id: str, token: str) -> None:
-    if not app_secret or not _STORE_RE.match(store_id or "") or not isinstance(token, str) or not token \
+    if not app_secret_ok(app_secret) or not _STORE_RE.match(store_id or "") or not isinstance(token, str) or not token \
             or not hmac.compare_digest(token, store_token(app_secret, store_id)):
         raise OrderError("unauthorized")
 
@@ -304,6 +305,11 @@ class OrdersService:
         except PeyError as exc:
             raise OrderError("pey_verify_failed", exc.type) from exc
         if not tx["paid"]:
+            return {"status": "not_confirmed"}
+        ext = tx.get("ext") or {}
+        if ext and ("tandaId" in ext or str(ext.get("orderId", oid)) != str(oid)):
+            # hallazgo G-3: si GET /transaction trae nuestra metadata, debe ser de ESTA orden (no de otra ni de una tanda)
+            log("order_tx_mismatch", "warning", orderId=oid)
             return {"status": "not_confirmed"}
         paid_at = int(tx["date_paid"] or ev.get("date_paid") or self._now())
         if o["status"] in ("paid", "paid_late") or tx["amount_cents"] != o["amount_cents"] \

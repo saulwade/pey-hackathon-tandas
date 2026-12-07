@@ -5,6 +5,7 @@ import json
 import os
 from typing import Optional
 
+from tanda_core.logs import log
 from tanda_core.pey_client import PeyClient
 from tanda_core.repo import DynamoRepo
 from tanda_core.service import TandaService
@@ -29,8 +30,32 @@ def get_secrets() -> dict:
             data = json.loads(boto3.client("secretsmanager").get_secret_value(SecretId=arn)["SecretString"])
         for k in ("PEY_API_KEY", "PEY_WEBHOOK_SECRET", "APP_SECRET"):
             data[k] = os.environ.get(k) or data.get(k, "")
+            if not _secret_usable(k, data[k]):
+                # fail-closed (hallazgo G-1): un marcador como "CAMBIAR" es público; tratarlo como vacío hace que
+                # tokens, firmas y llamadas a Pey se rechacen en vez de aceptar lo que cualquiera puede firmar.
+                if data[k]:
+                    log("secret_not_configured", "error", name=k)
+                data[k] = ""
         _secrets = data
     return _secrets
+
+
+MIN_APP_SECRET_LEN_PROD = 24  # deploy.sh genera token_urlsafe(32) = 43 caracteres
+
+
+def _secret_usable(name: str, value) -> bool:
+    """Validación del cargador de producción (en tests los secretos se inyectan con set_service)."""
+    from tanda_core import security, webhooks
+    if not isinstance(value, str) or not value or value.strip().lower() in security.PLACEHOLDER_SECRETS:
+        return False
+    if name == "APP_SECRET":
+        return security.app_secret_ok(value) and len(value) >= MIN_APP_SECRET_LEN_PROD
+    if name == "PEY_WEBHOOK_SECRET":
+        try:
+            return value.startswith("whsec_") and len(webhooks._key(value)) >= webhooks.MIN_KEY_BYTES
+        except webhooks.WebhookVerificationError:
+            return False
+    return True
 
 
 def get_service() -> TandaService:

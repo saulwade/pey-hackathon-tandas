@@ -148,6 +148,8 @@ def _meta(metadata: Optional[dict]) -> Optional[dict]:
 def _path_id(value: str, field: str = "id") -> str:
     if not value or not isinstance(value, str):
         raise ValueError(f"{field} vacío")
+    if value in (".", ".."):  # quote() no codifica puntos: /transaction/.. podría normalizarse a otra ruta
+        raise ValueError(f"{field} inválido")
     return urllib.parse.quote(value, safe="")
 
 

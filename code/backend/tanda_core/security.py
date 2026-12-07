@@ -19,6 +19,17 @@ TOKEN_VERSION = "v1"
 TOKEN_TTL_SECONDS = 90 * 86400      # 90 días; el front debe rotar antes (ver CONTRACTS "Cambios de B")
 TOKEN_REFRESH_HINT_SECONDS = 15 * 86400
 
+# Marcadores públicos (CDK, .env.example, docs): si APP_SECRET es uno de estos, cualquiera que lea el repo podría
+# firmar tokens de miembro y de tienda. Se tratan como "no configurado" (fail-closed). Hallazgo G-1.
+PLACEHOLDER_SECRETS = frozenset({"cambiar", "cambia-esto-por-32-bytes-aleatorios", "changeme", "change-me",
+                                 "secret", "secreto", "app_secret", "whsec_...", "whsec_", "..."})
+MIN_APP_SECRET_LEN = 12        # piso duro (primitivas). El cargador de producción exige más (wiring).
+
+
+def app_secret_ok(app_secret) -> bool:
+    return (isinstance(app_secret, str) and len(app_secret) >= MIN_APP_SECRET_LEN
+            and app_secret.strip().lower() not in PLACEHOLDER_SECRETS)
+
 
 def _sig(app_secret: str, tanda_id: str, member_id: str, exp: int, gen: int) -> str:
     msg = f"member-token|{TOKEN_VERSION}|{tanda_id}|{member_id}|{exp}|{gen}".encode()
@@ -27,8 +38,8 @@ def _sig(app_secret: str, tanda_id: str, member_id: str, exp: int, gen: int) -> 
 
 def make_member_token(app_secret: str, tanda_id: str, member_id: str, *, now: int, gen: int = 0,
                       ttl: int = TOKEN_TTL_SECONDS) -> tuple[str, int]:
-    if not app_secret:
-        raise ValueError("APP_SECRET vacío")
+    if not app_secret_ok(app_secret):
+        raise ValueError("APP_SECRET no configurado")
     exp = int(now) + int(ttl)
     return f"{TOKEN_VERSION}.{exp}.{gen}.{_sig(app_secret, tanda_id, member_id, exp, gen)}", exp
 
@@ -43,7 +54,7 @@ class TokenCheck:
 def check_member_token(app_secret: str, tanda_id: str, member_id: str, token: str, *, now: int,
                        current_gen: Optional[int]) -> TokenCheck:
     """Valida firma (tiempo constante), expiración y generación. `current_gen=None` = miembro inexistente."""
-    if not app_secret or not isinstance(token, str) or len(token) > 200:
+    if not app_secret_ok(app_secret) or not isinstance(token, str) or len(token) > 200:
         return TokenCheck(False, "malformed")
     parts = token.split(".")
     if len(parts) != 4 or parts[0] != TOKEN_VERSION or not parts[1].isdigit() or not parts[2].isdigit():
