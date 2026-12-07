@@ -1,0 +1,1 @@
+Objetivo: entrega. Con docs/07 como plantilla, redacta: descripción ≤500 palabras, instrucciones de prueba ≤1000 palabras, declaración de componentes previos (solo lo verdadero) y guion del video con tiempos. Cuenta palabras con un script. No toques código salvo bugs críticos. Revisa que no haya secretos en el repo (grep de whsec_, api key).

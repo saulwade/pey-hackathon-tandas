@@ -1,0 +1,1 @@
+Objetivo: modo direct con CLABEs ACTIVE: ejecuta sync_bank_accounts, inicia una tanda, prueba que el QR lleve bankAccountId del receptor y que el dinero llegue a su cuenta. Revisa conciliación (reconcile_round) y recordatorios push. Añade tests de lo que falle.

@@ -1,0 +1,1 @@
+Objetivo: una tanda de 3 personas completa en modo collector contra Pey real, con montos de $1. Escribe un script scripts/e2e_demo.py que cree la tanda, agregue miembros, inicie, genere QRs y espere los webhooks. Documenta cada falla encontrada en docs/13-preguntas-abiertas.md.

@@ -1,0 +1,1 @@
+Objetivo: desplegar. Guíame paso a paso con docs/06: cdk bootstrap/deploy, llenar Secrets Manager, crear el webhook en Pey con WebhookUrl y probar con un pago real de $0.01 que llegue por webhook. Si algo falla en AWS (IAM, timeouts, base64 del body), arréglalo con test de regresión.

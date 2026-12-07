@@ -1,0 +1,1 @@
+Objetivo: pulir code/web/index.html (móvil primero): pantalla de unirse, libro público con colores, botón "Pagar mi cuota" con QR y actualización automática, botón "Recibí" para quien recibe. Sin librerías pesadas. Pruébalo en navegador con Playwright y toma capturas. Escapa siempre HTML (XSS).

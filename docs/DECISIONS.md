@@ -1,0 +1,9 @@
+# Registro de decisiones
+
+| Fecha | Decisión | Motivo |
+|---|---|---|
+| 2026-12-06 | Repo git en la raíz del kit; cada agente trabaja en su worktree y el líder integra uno por uno (pytest + cdk synth tras cada merge). | Paralelismo sin pisarse. |
+| 2026-12-06 | Rutas `/orders` movidas de `handlers/api.py` a `handlers/orders_api.py` (sin cambio de comportamiento). | Dar dueño exclusivo al agente E sin chocar con B en `api.py`. |
+| 2026-12-06 | Contratos compartidos en `docs/CONTRACTS.md`; firmas públicas congeladas salvo aviso al líder. | Evitar roturas cruzadas entre agentes. |
+| 2026-12-06 | GSI `GSI1` (`gsi1pk`/`gsi1sk`) definido por el líder; B lo usa en repo/tests, D lo declara en CDK. | Reemplazar el Scan de `list_active_tandas` sin que dos agentes editen la misma pieza. |
+| 2026-12-06 | Docker Desktop estaba apagado y `php` no está instalado al arrancar; E intenta levantarlos y, si no, deja pruebas unitarias PHP / `php -l` en CI. | Limitación del entorno. |

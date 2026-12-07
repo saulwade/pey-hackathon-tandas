@@ -1,0 +1,1 @@
+# Runtime Lambda: solo stdlib + boto3 (ya incluido en el runtime de Lambda). Nada que instalar para producción.

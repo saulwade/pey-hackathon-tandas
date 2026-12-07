@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Tanda Clara · motion</title>
+<style>
+ :root{--bg:#0b1220;--ink:#f4f7fb;--mut:#8ea0bd;--g:#19c37d;--a:#ffb020;--b:#4da3ff;--r:#ff5d6c}
+ *{box-sizing:border-box;margin:0}
+ html,body{width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,"Segoe UI",Arial,sans-serif}
+ .s{position:absolute;inset:0;opacity:0}
+ .c{position:absolute;left:0;right:0;text-align:center}
+ h1{font-size:92px;line-height:1.1;font-weight:800;letter-spacing:-2px}
+ h2{font-size:64px;font-weight:700;letter-spacing:-1px}
+ p.m{font-size:46px;color:var(--mut)}
+ .node{position:absolute;width:330px;height:190px;border-radius:28px;background:#16213a;border:3px solid #26365b;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:38px;font-weight:700}
+ .node small{font-size:26px;color:var(--mut);font-weight:500;margin-top:8px}
+ .row{position:absolute;left:360px;width:1200px;height:100px;border-radius:20px;background:#16213a;display:flex;align-items:center;padding:0 36px;font-size:36px;gap:28px}
+ .dot{width:34px;height:34px;border-radius:50%;background:#26365b}
+ .badge{position:absolute;width:520px;text-align:center;padding:36px 20px;border-radius:24px;background:#16213a;border:3px solid #26365b;font-size:40px;font-weight:700}
+ .ln{position:absolute;height:6px;background:linear-gradient(90deg,var(--b),var(--g));border-radius:3px;transform-origin:left center}
+ .coin{position:absolute;width:56px;height:56px;border-radius:50%;background:var(--a);box-shadow:0 0 30px #ffb02088}
+ .qr{position:absolute;width:150px;height:150px;border-radius:14px;background:#fff;display:grid;grid-template-columns:repeat(5,1fr);padding:12px;gap:4px}
+ .qr i{background:#0b1220;border-radius:3px}
+</style></head><body>
+<div class="s" id="s1"><div class="c" style="top:330px"><h1 id="t1a"></h1></div>
+  <div id="coins"></div><div class="c" style="top:760px"><p class="m" id="t1b"></p></div></div>
+<div class="s" id="s2"><div class="c" style="top:300px"><h1 id="t2a"></h1></div><div class="c" style="top:600px"><p class="m" id="t2b"></p></div></div>
+<div class="s" id="s3"><div class="c" style="top:90px"><h2 id="t3a"></h2></div>
+  <div class="node" id="nB" style="left:120px;top:420px">Persona B<small>paga su cuota</small></div>
+  <div class="qr" id="qr" style="left:620px;top:440px"></div>
+  <div class="node" id="nP" style="left:795px;top:420px">CoDi + Pey<small>webhook firmado</small></div>
+  <div class="node" id="nA" style="left:1470px;top:420px;border-color:var(--g)">Persona A<small>le toca cobrar</small></div>
+  <div class="ln" id="l1" style="left:450px;top:513px;width:345px"></div>
+  <div class="ln" id="l2" style="left:1125px;top:513px;width:345px"></div>
+  <div class="coin" id="coin"></div>
+  <div class="c" style="top:760px"><h2 id="t3b" style="color:var(--g)"></h2></div></div>
+<div class="s" id="s4"><div class="c" style="top:90px"><h2 id="t4a"></h2></div><div id="rows"></div></div>
+<div class="s" id="s5"><div class="c" style="top:90px"><h2 id="t5a"></h2></div><div id="badges"></div></div>
+<div class="s" id="s6"><div class="c" style="top:340px"><h1 id="t6a"></h1></div><div class="c" style="top:560px"><p class="m" id="t6b"></p></div>
+  <div class="c" style="top:760px"><h2 id="t6c" style="color:var(--g)"></h2></div></div>
+<script>
+/* ===== EDITA AQUÍ ===== */
+const CFG = {
+  s1a:"En una tanda, alguien guarda tu dinero.", s1b:"Y tú solo confías.",
+  s2a:"≈ 1 de cada 5", s2b:"adultos con ahorro informal usa tandas · ENIF 2024 (verifica la cifra antes de publicar)",
+  s3a:"Con CoDi, la cuota va directo a quien le toca", s3b:"Sin custodia. Sin banco nuevo.",
+  s4a:"Un libro público que nadie puede maquillar",
+  rows:[["#1 Ana M.","Recibe esta ronda"],["#2 Luis R.","Pagó · rastreo 0192191042"],["#3 Sofía G.","Pagó · rastreo 0192191077"],["#4 Diego P.","Pagó · rastreo 0192191105"]],
+  s5a:"Hecho para no fallar",
+  badges:["Webhook firmado","Confirmado con la API","Idempotente","Conciliación automática","Push CoDi","Sin custodia"],
+  s6a:"Tanda Clara", s6b:"Tandas con CoDi. Sin custodia. Con evidencia.", s6c:"Hackatón México 2026 · [tu URL del demo]"
+};
+/* Escenas: [inicio, fin] en segundos. Duración total = 46 s */
+const SC = {s1:[0,6.5], s2:[6.5,12], s3:[12,23], s4:[23,33], s5:[33,41], s6:[41,46]};
+const DUR = 46;
+/* ===== motor ===== */
+const $=id=>document.getElementById(id);
+const cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const pr=(t,a,b)=>ease(cl((t-a)/(b-a)));
+for(const k of ["1a","1b","2a","2b","3a","3b","4a","5a","6a","6b","6c"]) $("t"+k).textContent=CFG["s"+k];
+$("coins").innerHTML=Array.from({length:14},(_,i)=>`<div class="coin" data-i="${i}"></div>`).join("");
+$("qr").innerHTML=Array.from({length:25},(_,i)=>`<i style="opacity:${[0,2,4,6,8,10,12,14,16,18,20,22,24,1,5,9,13,17,21,23,3,7,11].includes(i)?1:0}"></i>`).join("");
+$("rows").innerHTML=CFG.rows.map((r,i)=>`<div class="row" id="r${i}" style="top:${250+i*140}px"><div class="dot"></div><b style="width:330px">${r[0]}</b><span style="color:var(--mut)">${r[1]}</span></div>`).join("");
+$("badges").innerHTML=CFG.badges.map((b,i)=>`<div class="badge" id="b${i}" style="left:${120+(i%3)*580}px;top:${330+Math.floor(i/3)*230}px">${b}</div>`).join("");
+function vis(id,t){const [a,b]=SC[id];const fi=pr(t,a,a+.5),fo=1-pr(t,b-.4,b);$(id).style.opacity=(t>=a&&t<=b)?Math.min(fi,fo):0;return t-a}
+window.DUR=DUR;
+window.setT=function(t){
+  let l=vis("s1",t);
+  $("t1a").style.transform=`translateY(${(1-pr(l,.2,1))*40}px)`;$("t1a").style.opacity=pr(l,.2,1);$("t1b").style.opacity=pr(l,2.6,3.4);
+  document.querySelectorAll("#coins .coin").forEach(c=>{const i=+c.dataset.i,a=pr(l,.5+i*.08,2.4+i*.05),ang=i/14*6.283;
+    const sx=960+Math.cos(ang)*700,sy=540+Math.sin(ang)*330,tx=960+Math.cos(ang)*90,ty=640+Math.sin(ang)*40;
+    const m=pr(l,3.5,5.5);c.style.left=(sx+(tx-sx)*a)+"px";c.style.top=(sy+(ty-sy)*a+m*0)+"px";c.style.opacity=a*(1-m*.0)})
+  l=vis("s2",t);$("t2a").style.opacity=pr(l,.2,1);$("t2a").style.transform=`scale(${.9+.1*pr(l,.2,1)})`;$("t2b").style.opacity=pr(l,1.2,2);$("t2b").style.margin="0 260px";
+  l=vis("s3",t);$("t3a").style.opacity=pr(l,.1,.8);
+  for(const [id,a] of [["nB",.6],["qr",1.4],["nP",2.2],["nA",3]]) $(id).style.opacity=pr(l,a,a+.7);
+  $("l1").style.transform=`scaleX(${pr(l,4,5.2)})`;$("l2").style.transform=`scaleX(${pr(l,5.6,7)})`;
+  const cp=pr(l,4.6,8);const cx=450+(1470-450)*cp;$("coin").style.left=cx+"px";$("coin").style.top="487px";$("coin").style.opacity=pr(l,4.4,4.8)*(1-pr(l,8.2,8.8));
+  $("nA").style.boxShadow=`0 0 ${60*pr(l,8,8.8)}px #19c37daa`;$("t3b").style.opacity=pr(l,8.6,9.4);
+  l=vis("s4",t);$("t4a").style.opacity=pr(l,.1,.8);
+  CFG.rows.forEach((r,i)=>{const e=$("r"+i);const a=pr(l,.5+i*.35,1.2+i*.35);e.style.opacity=a;e.style.transform=`translateX(${(1-a)*-80}px)`;
+    const ok=pr(l,2.5+i*.9,3.1+i*.9);e.children[0].style.background=i===0?"var(--a)":`rgb(${38+(25-38)*ok},${54+(195-54)*ok},${91+(125-91)*ok})`})
+  l=vis("s5",t);$("t5a").style.opacity=pr(l,.1,.8);
+  CFG.badges.forEach((b,i)=>{const a=pr(l,.6+i*.35,1.2+i*.35);$("b"+i).style.opacity=a;$("b"+i).style.transform=`scale(${.85+.15*a})`;$("b"+i).style.borderColor=a>.99?"var(--g)":"#26365b"})
+  l=vis("s6",t);$("t6a").style.opacity=pr(l,.2,.9);$("t6a").style.transform=`scale(${.92+.08*pr(l,.2,1.2)})`;$("t6b").style.opacity=pr(l,1,1.7);$("t6c").style.opacity=pr(l,1.8,2.5);
+};
+setT(0);
+</script></body></html>

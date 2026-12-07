@@ -1,0 +1,1 @@
+Lee CLAUDE.md y docs/01, 07 y 08. Corre `cd code/backend && pip install -r requirements-dev.txt && pytest -q` y confirma que pasan 42 tests. Luego resume en 10 líneas: qué está hecho, qué NO está verificado y cuál es el siguiente paso de hoy según docs/08. No cambies código todavía.

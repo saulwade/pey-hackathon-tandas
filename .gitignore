@@ -1,0 +1,14 @@
+.env
+__pycache__/
+.pytest_cache/
+cdk.out/
+.venv/
+.claude/worktrees/
+node_modules/
+.wp-env/
+test-results/
+playwright-report/
+*.log
+.DS_Store
+.env.*
+!.env.example
