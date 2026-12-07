@@ -42,6 +42,21 @@ from constructs import Construct
 
 BACKEND = Path(__file__).resolve().parent.parent
 WEB_DIR = BACKEND.parent / "web"
+# Enlace de la tienda demo de WordPress Playground (~12 000 caracteres, lleva el token público de `demo-playground`).
+# Vive solo en disco (ignorado por git); si existe al desplegar se publica un atajo corto en /tienda.html.
+TIENDA_URL_FILE = BACKEND.parent / "bounty-woocommerce" / "playground" / "tienda-demo-url.local.txt"
+
+
+def tienda_redirect_html(url: str) -> str:
+    """Página mínima que redirige a la tienda de Playground (meta refresh: compatible con la CSP sin scripts)."""
+    import html as _html
+    if not url.startswith("https://playground.wordpress.net/"):
+        raise ValueError("enlace de tienda inesperado")
+    u = _html.escape(url, quote=True)
+    return ('<!doctype html><html lang="es-MX"><head><meta charset="utf-8"><title>Tienda demo · Pey CoDi</title>'
+            f'<meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url={u}"></head>'
+            f'<body><p>Abriendo la tienda demo de WooCommerce con CoDi… <a href="{u}">Ábrela aquí</a> (tarda ~20 s).</p>'
+            '</body></html>')
 # Lo que NO va en el zip de las Lambdas (solo deben ir tanda_core/, orders_core/ y handlers/).
 EXCLUDE = [
     "infra", "tests", "scripts", "web", "docs", "node_modules", "cdk.out", ".venv", "venv",
@@ -306,10 +321,11 @@ class TandaStack(cdk.Stack):
             s3deploy.BucketDeployment(
                 self, "WebDeploy", destination_bucket=bucket, distribution=dist, distribution_paths=["/*"],
                 sources=[
-                    s3deploy.Source.asset(str(WEB_DIR), exclude=["node_modules", ".DS_Store", "*.map"]),
+                    s3deploy.Source.asset(str(WEB_DIR), exclude=["node_modules", ".DS_Store", "*.map", "dev", "dev/*"]),
                     # config.js con la URL real de la API (el front puede leer window.TANDA_CONFIG.apiBase)
                     s3deploy.Source.data("config.js", cdk.Fn.join("", ['window.TANDA_CONFIG = {"apiBase": "', api_base, '"};\n'])),
-                ],
+                ] + ([s3deploy.Source.data("tienda.html", tienda_redirect_html(TIENDA_URL_FILE.read_text().strip()))]
+                     if TIENDA_URL_FILE.exists() else []),
                 memory_limit=256,
             )
             cdk.CfnOutput(self, "WebUrl", value=f"https://{dist.distribution_domain_name}")

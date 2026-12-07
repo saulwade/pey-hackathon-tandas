@@ -37,7 +37,7 @@ La descripción tiene 19 palabras de margen y su `[CONFIRMAR]` ya ocupa ~17: al 
 - Fuente: `deck/src.html` + capturas recortadas en `deck/assets/` (de `docs/screenshots/mobile-*.png`).
 - Web: `python3 submission/deck/build_html.py` → `deck/index.html` (imágenes en base64, sin CDNs; flechas/espacio para avanzar, se imprime a PDF 16:9).
 - PowerPoint: `NODE_PATH="$(npm root -g)" node submission/deck/build_pptx.js` → `deck/tanda-clara.pptx` (requiere `npm i -g pptxgenjs`).
-- Única marca pendiente: `[CONFIRMAR: integrantes]` en la lámina 8 (en los dos formatos).
+- Lámina 8: equipo de una persona (Saul Wade), ya llena en los dos formatos.
 
 ## Dato de impacto (verificado en fuente oficial el 6 dic 2026)
 

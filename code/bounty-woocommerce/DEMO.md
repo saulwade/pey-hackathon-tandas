@@ -19,6 +19,7 @@ python3 code/bounty-woocommerce/playground/build_blueprint.py > /tmp/tienda-demo
 open "$(cat /tmp/tienda-demo-url.txt)"
 ```
 
+- **Enlace corto (desplegado):** https://d2zs3p9aqz129r.cloudfront.net/tienda.html redirige al enlace largo. `cdk deploy` lo publica solo si existe `playground/tienda-demo-url.local.txt` (ignorado por git): `python3 code/bounty-woocommerce/playground/build_blueprint.py > code/bounty-woocommerce/playground/tienda-demo-url.local.txt`.
 - El enlace mide ~12 000 caracteres (el blueprint va en el `#`). Para uno corto: sube `blueprint.local.json` a un *gist secreto* y comparte `https://playground.wordpress.net/?blueprint-url=<URL raw del gist>` (parámetro documentado de Playground; no lo probamos con gist).
 - Probar sin hacer push: `--inline` incrusta el plugin local en el enlace (~100 000 caracteres). Prueba de humo sin cobrar: `--fake-token --inline` (el backend responde 401 y el checkout muestra "No pudimos generar el cobro…").
 - El tope por cobro del backend es **$1 MXN** (`max_amount=1`): por eso los productos valen $1.00, $0.50 y $0.10 y el mu-plugin de la demo deja **un solo producto por carrito**.
@@ -47,7 +48,7 @@ Qué debe ver el jurado: (a) "Pagar con CoDi" en el checkout de bloques de WooCo
 
 ## Seguridad de la demo (el token va dentro del enlace)
 
-En Playground todo corre en el navegador del visitante, así que el token de `demo-playground` es **público**. Qué permite: crear cobros de **esa** tienda (máx. $1 MXN; el dinero siempre llega a nuestra cuenta Pey, nunca a un tercero) y leer sus órdenes (montos, referencias y claves de rastreo; sin datos personales). No da acceso a tandas, a otras tiendas ni a la API key de Pey. Riesgo real: abuso (crear muchos QR y gastar cuota de Pey). Mitigaciones propuestas para el backend en el reporte (límite por tienda/IP en `POST /orders`, tope por tienda, listado deshabilitado para tiendas demo). Después del hackatón: cambiar el `APP_SECRET` o usar otra tienda invalida el enlace.
+En Playground todo corre en el navegador del visitante, así que el token de `demo-playground` es **público**. Qué permite: crear cobros de **esa** tienda (máx. $1 MXN; el dinero siempre llega a nuestra cuenta Pey, nunca a un tercero) y leer sus órdenes (montos, referencias y claves de rastreo; sin datos personales). No da acceso a tandas, a otras tiendas ni a la API key de Pey. Riesgo real: abuso (crear muchos QR y gastar cuota de Pey). Mitigaciones **ya desplegadas** (7 dic): tope de $1 MXN por orden en tiendas `demo-*`, 30 órdenes/10 min por tienda y 10 por IP, y listado de órdenes deshabilitado (403). Después del hackatón: cambiar el `APP_SECRET` o usar otra tienda invalida el enlace.
 
 ## Plan B (si Playground falla el día de la evaluación)
 

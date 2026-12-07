@@ -9,7 +9,7 @@ Si usaste un editor de video con plantillas, música o recursos de terceros, agr
 - Se generó **con asistencia de IA (Claude, de Anthropic)**, que las bases del hackatón permiten, bajo la dirección y revisión del equipo.
 - La integración con CoDi/Pey (QR, push, cuentas bancarias, transacciones y webhooks) se construyó durante el evento, a partir de la documentación pública de Pey (https://docs.pey.mx/openapi.json).
 - El generador de QR y los íconos del front-end son propios; la interfaz usa las fuentes del sistema (sin fuentes ni CDNs externos).
-- No reutilizamos código propio ni de terceros escrito antes del evento. [CONFIRMAR CON LOS INTEGRANTES: que nadie aportó código, plantillas o diseños hechos antes del 14 nov 2026].
+- No reutilicé código propio ni de terceros escrito antes del evento (equipo de una persona; el historial de git del repo lo muestra).
 
 ## Librerías y herramientas de terceros (código abierto, sin modificar)
 

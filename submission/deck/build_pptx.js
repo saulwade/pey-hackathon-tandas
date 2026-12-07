@@ -292,7 +292,7 @@ const TAG = "Tandas con CoDi. Sin custodia. Con evidencia.";
   scallopTop(s);
   kicker(s, "Equipo y bounties");
   title(s, "El mismo motor de cobro, también para tiendas.", 132, 80);
-  const team = [["S", "Saul", "Líder: producto, backend e integración con Pey", C.berry], ["+", "[CONFIRMAR: integrantes]", "[CONFIRMAR: nombres y roles]", C.jade]];
+  const team = [["S", "Saul Wade", "Producto, backend, integración con Pey, front-end y bounties", C.berry], ["✓", "Equipo de 1 persona", "Asistencia de IA declarada (Claude) · github.com/saulwade", C.jade]];
   team.forEach(([a, h, p, col], i) => {
     const y = 238 + i * 112;
     rrect(s, 96, y, 584, 96, C.paper, { line: C.line, r: 0.12 });

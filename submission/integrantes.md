@@ -1,14 +1,12 @@
-<!-- NOTA PARA SAUL: llena los placeholders. No subas teléfonos ni datos sensibles al repo público;
-si el formulario pide correo, ponlo directo en el formulario y deja aquí solo el placeholder. -->
+<!-- Equipo de 1 persona (portal pey.build: "Tanda Clara", 1/10 integrantes). El correo de contacto va solo en
+el formulario del portal, nunca en este repo público. -->
 
 # Integrantes · Tanda Clara
 
-| Nombre | Rol | Correo | GitHub |
+| Nombre | Rol | Contacto | GitHub |
 |---|---|---|---|
-| Saul [APELLIDO] | Líder del proyecto: producto, backend e integración con Pey, video | [CORREO] | [@USUARIO_GITHUB] |
-| [NOMBRE] | [ROL, p. ej. front-end y diseño] | [CORREO] | [@USUARIO_GITHUB] |
-| [NOMBRE] | [ROL] | [CORREO] | [@USUARIO_GITHUB] |
+| Saul Sharif Wade Silva | Todo el proyecto: producto, backend e integración con Pey, front-end, bounties y video | Correo registrado en el portal pey.build | [@saulwade](https://github.com/saulwade) |
 
-- Nombre del equipo: **Tanda Clara** [CONFIRMAR si el equipo se registró con otro nombre].
-- Todos los integrantes son mayores de 18 años [CONFIRMAR].
+- Nombre del equipo en el portal: **Tanda Clara** (1 integrante).
+- Mayor de 18 años [CONFIRMAR].
 - Asistencia de IA: Claude (Anthropic), declarada en `componentes-previos.md`.

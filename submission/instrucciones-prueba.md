@@ -97,4 +97,4 @@ Infraestructura (opcional, sin desplegar): `cd code/backend/infra && cdk synth` 
 
 ## 9. Contacto
 
-Si algo no carga, escríbannos: [CONFIRMAR CON INTEGRANTES: CORREO DE CONTACTO].
+Si algo no carga, escríbannos al correo registrado en el portal o abran un issue en https://github.com/saulwade/pey-hackathon-tandas/issues.

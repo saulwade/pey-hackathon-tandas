@@ -262,3 +262,12 @@ def test_shopify_waf_excluye_webhooks_y_alarma_conciliacion(tpl_shop):
     alarms = _of_type(tpl_shop, "AWS::CloudWatch::Alarm")
     assert any(a["Properties"].get("MetricName") == "ShopifyNeedsAttention" for a in alarms.values())
     assert len(alarms) == 9 + 2 + 1  # + errores/throttles de ShopifyFn + conciliación
+
+
+def test_tienda_redirect_only_playground_and_escaped():
+    import pytest as _pt
+    from infra.tanda_stack import tienda_redirect_html
+    page = tienda_redirect_html('https://playground.wordpress.net/#{"a":"<b>"}')
+    assert 'url=https://playground.wordpress.net/#{&quot;a&quot;:&quot;&lt;b&gt;&quot;}' in page and "<script" not in page
+    with _pt.raises(ValueError):
+        tienda_redirect_html("https://evil.example/x")
