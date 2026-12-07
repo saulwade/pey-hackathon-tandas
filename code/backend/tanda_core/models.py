@@ -61,6 +61,7 @@ class Member:
     bank_status: str
     consent_at: int
     joined_at: int
+    token_gen: int = 0  # generación del token de miembro; rotar la incrementa (invalida tokens previos)
 
 
 @dataclass
@@ -91,6 +92,7 @@ class Contribution:
     tracking_key: Optional[str] = None
     paid_on_time: Optional[bool] = None
     last_reminder_at: Optional[int] = None
+    charge_unknown_at: Optional[int] = None  # Pey no respondió al crear el QR (resultado desconocido)
 
 
 @dataclass

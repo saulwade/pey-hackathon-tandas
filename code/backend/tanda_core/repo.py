@@ -4,11 +4,16 @@ Diseño de tabla única `pk`/`sk`:
   TANDA#<id>   META | MEMBER#<id> | ROUND#<nn> | CONTRIB#<nn>#<memberId> | EVENT#<ts>#<rand>
   WEBHOOK#<webhook-id> META      (idempotencia de webhooks, con `ttl`)
   TX#<transactionId>   META      (un pago de Pey solo puede acreditarse una vez)
-`list_active_tandas` usa Scan filtrado: aceptable a escala de hackatón; en producción usar un GSI.
+  RL#<bucket:hash>     W#<inicio de ventana>  (contador de límite de intentos, con `ttl`)
+GSI `GSI1` (ver docs/CONTRACTS.md): el ítem META de cada tanda lleva
+  gsi1pk = "TANDA_STATUS#<status>", gsi1sk = "<created_at:012d>#<id>"  -> `list_tandas` hace Query, no Scan.
+Escrituras condicionales (carreras de webhooks/confirmaciones):
+  put_contribution(c, unless_status=...) y put_round(r, expected_status=...) devuelven False si la condición falla.
 """
 from __future__ import annotations
 
 import secrets
+import time
 from decimal import Decimal
 from typing import Optional
 
@@ -25,6 +30,9 @@ def _clean(value):
     return value
 
 
+_INTERNAL = ("pk", "sk", "kind", "ttl", "gsi1pk", "gsi1sk")
+
+
 class InMemoryRepo:
     def __init__(self):
         self.tandas: dict = {}
@@ -35,6 +43,7 @@ class InMemoryRepo:
         self.webhooks: dict = {}
         self.txs: dict = {}
         self.docs: dict = {}
+        self.counters: dict = {}
 
     def put_doc(self, pk: str, sk: str, kind: str, item: dict): self.docs[(pk, sk)] = dict(item)
     def get_doc(self, pk: str, sk: str) -> Optional[dict]:
@@ -42,14 +51,20 @@ class InMemoryRepo:
         return dict(d) if d else None
 
     # tandas
-    def put_tanda(self, t: Tanda): self.tandas[t.id] = item_of(t)
+    def put_tanda(self, t: Tanda, *, expected_status: Optional[str] = None) -> bool:
+        cur = self.tandas.get(t.id)
+        if expected_status is not None and (cur is None or cur["status"] != expected_status):
+            return False
+        self.tandas[t.id] = item_of(t)
+        return True
     def get_tanda(self, tid: str) -> Optional[Tanda]:
         d = self.tandas.get(tid)
         return Tanda(**d) if d else None
     def list_active_tandas(self) -> list:
         return self.list_tandas(("active",))
     def list_tandas(self, statuses) -> list:
-        return [Tanda(**d) for d in self.tandas.values() if d["status"] in statuses]
+        out = [Tanda(**d) for d in self.tandas.values() if d["status"] in statuses]
+        return sorted(out, key=lambda t: (t.created_at, t.id))
 
     # members
     def put_member(self, m: Member): self.members[(m.tanda_id, m.id)] = item_of(m)
@@ -61,7 +76,12 @@ class InMemoryRepo:
         return sorted(ms, key=lambda m: m.slot)
 
     # rounds
-    def put_round(self, r: Round): self.rounds[(r.tanda_id, r.number)] = item_of(r)
+    def put_round(self, r: Round, *, expected_status: Optional[str] = None) -> bool:
+        cur = self.rounds.get((r.tanda_id, r.number))
+        if expected_status is not None and (cur is None or cur["status"] != expected_status):
+            return False
+        self.rounds[(r.tanda_id, r.number)] = item_of(r)
+        return True
     def get_round(self, tid: str, n: int) -> Optional[Round]:
         d = self.rounds.get((tid, n))
         return Round(**d) if d else None
@@ -70,7 +90,12 @@ class InMemoryRepo:
         return sorted(rs, key=lambda r: r.number)
 
     # contributions
-    def put_contribution(self, c: Contribution): self.contribs[(c.tanda_id, c.round, c.member_id)] = item_of(c)
+    def put_contribution(self, c: Contribution, *, unless_status: Optional[str] = None) -> bool:
+        cur = self.contribs.get((c.tanda_id, c.round, c.member_id))
+        if unless_status is not None and cur is not None and cur["status"] == unless_status:
+            return False
+        self.contribs[(c.tanda_id, c.round, c.member_id)] = item_of(c)
+        return True
     def get_contribution(self, tid: str, n: int, mid: str) -> Optional[Contribution]:
         d = self.contribs.get((tid, n, mid))
         return Contribution(**d) if d else None
@@ -96,19 +121,30 @@ class InMemoryRepo:
     def get_tx_key(self, tx_id: str) -> Optional[str]:
         return self.txs.get(tx_id)
 
+    # límite de intentos
+    def incr_counter(self, key: str, window_start: int, *, ttl: int) -> int:
+        k = (key, window_start)
+        self.counters[k] = self.counters.get(k, 0) + 1
+        return self.counters[k]
+    def get_counter(self, key: str, window_start: int) -> int:
+        return self.counters.get((key, window_start), 0)
+
 
 class DynamoRepo:
     def __init__(self, table):
         self.t = table
 
     # helpers
-    def _put(self, pk: str, sk: str, kind: str, item: dict, *, ttl: Optional[int] = None, unique: bool = False) -> bool:
-        body = {"pk": pk, "sk": sk, "kind": kind, **item}
+    def _put(self, pk: str, sk: str, kind: str, item: dict, *, ttl: Optional[int] = None, unique: bool = False,
+             extra: Optional[dict] = None, condition: Optional[dict] = None) -> bool:
+        body = {"pk": pk, "sk": sk, "kind": kind, **item, **(extra or {})}
         if ttl:
             body["ttl"] = ttl
         kwargs = {"Item": body}
         if unique:
             kwargs["ConditionExpression"] = "attribute_not_exists(pk)"
+        if condition:
+            kwargs.update(condition)
         try:
             self.t.put_item(**kwargs)
             return True
@@ -120,7 +156,7 @@ class DynamoRepo:
         if not res:
             return None
         res = _clean(res)
-        for k in ("pk", "sk", "kind", "ttl"):
+        for k in _INTERNAL:
             res.pop(k, None)
         return res
 
@@ -136,28 +172,45 @@ class DynamoRepo:
         out = []
         for it in items:
             it = _clean(it)
-            for k in ("pk", "sk", "kind", "ttl"):
+            for k in _INTERNAL:
                 it.pop(k, None)
             out.append(it)
         return out
 
     # tandas
-    def put_tanda(self, t: Tanda): self._put(f"TANDA#{t.id}", "META", "tanda", item_of(t))
+    @staticmethod
+    def gsi1_keys(t: Tanda) -> dict:
+        return {"gsi1pk": f"TANDA_STATUS#{t.status}", "gsi1sk": f"{int(t.created_at):012d}#{t.id}"}
+
+    def put_tanda(self, t: Tanda, *, expected_status: Optional[str] = None) -> bool:
+        """Escribe META y mantiene gsi1pk/gsi1sk en sincronía con `status`."""
+        cond = None
+        if expected_status is not None:
+            cond = {"ConditionExpression": "#s = :exp", "ExpressionAttributeNames": {"#s": "status"},
+                    "ExpressionAttributeValues": {":exp": expected_status}}
+        return self._put(f"TANDA#{t.id}", "META", "tanda", item_of(t), extra=self.gsi1_keys(t), condition=cond)
     def get_tanda(self, tid: str) -> Optional[Tanda]:
         d = self._get(f"TANDA#{tid}", "META")
         return Tanda(**d) if d else None
     def list_active_tandas(self) -> list:
         return self.list_tandas(("active",))
     def list_tandas(self, statuses) -> list:
-        from boto3.dynamodb.conditions import Attr
-        res = self.t.scan(FilterExpression=Attr("kind").eq("tanda") & Attr("status").is_in(list(statuses)))
+        """Query al GSI1 por cada estado (sin Scan), paginado."""
+        from boto3.dynamodb.conditions import Key
         out = []
-        for it in res.get("Items", []):
-            it = _clean(it)
-            for k in ("pk", "sk", "kind", "ttl"):
-                it.pop(k, None)
-            out.append(Tanda(**it))
-        return out
+        for status in statuses:
+            kwargs = {"IndexName": "GSI1", "KeyConditionExpression": Key("gsi1pk").eq(f"TANDA_STATUS#{status}")}
+            while True:
+                res = self.t.query(**kwargs)
+                for it in res.get("Items", []):
+                    it = _clean(it)
+                    for k in _INTERNAL:
+                        it.pop(k, None)
+                    out.append(Tanda(**it))
+                if "LastEvaluatedKey" not in res:
+                    break
+                kwargs["ExclusiveStartKey"] = res["LastEvaluatedKey"]
+        return sorted(out, key=lambda t: (t.created_at, t.id))
 
     # members
     def put_member(self, m: Member): self._put(f"TANDA#{m.tanda_id}", f"MEMBER#{m.id}", "member", item_of(m))
@@ -168,7 +221,12 @@ class DynamoRepo:
         return sorted((Member(**d) for d in self._query(f"TANDA#{tid}", "MEMBER#")), key=lambda m: m.slot)
 
     # rounds
-    def put_round(self, r: Round): self._put(f"TANDA#{r.tanda_id}", f"ROUND#{r.number:03d}", "round", item_of(r))
+    def put_round(self, r: Round, *, expected_status: Optional[str] = None) -> bool:
+        cond = None
+        if expected_status is not None:
+            cond = {"ConditionExpression": "#s = :exp", "ExpressionAttributeNames": {"#s": "status"},
+                    "ExpressionAttributeValues": {":exp": expected_status}}
+        return self._put(f"TANDA#{r.tanda_id}", f"ROUND#{r.number:03d}", "round", item_of(r), condition=cond)
     def get_round(self, tid: str, n: int) -> Optional[Round]:
         d = self._get(f"TANDA#{tid}", f"ROUND#{n:03d}")
         return Round(**d) if d else None
@@ -176,8 +234,12 @@ class DynamoRepo:
         return sorted((Round(**d) for d in self._query(f"TANDA#{tid}", "ROUND#")), key=lambda r: r.number)
 
     # contributions
-    def put_contribution(self, c: Contribution):
-        self._put(f"TANDA#{c.tanda_id}", f"CONTRIB#{c.round:03d}#{c.member_id}", "contribution", item_of(c))
+    def put_contribution(self, c: Contribution, *, unless_status: Optional[str] = None) -> bool:
+        cond = None
+        if unless_status is not None:
+            cond = {"ConditionExpression": "attribute_not_exists(pk) OR #s <> :st", "ExpressionAttributeNames": {"#s": "status"},
+                    "ExpressionAttributeValues": {":st": unless_status}}
+        return self._put(f"TANDA#{c.tanda_id}", f"CONTRIB#{c.round:03d}#{c.member_id}", "contribution", item_of(c), condition=cond)
     def get_contribution(self, tid: str, n: int, mid: str) -> Optional[Contribution]:
         d = self._get(f"TANDA#{tid}", f"CONTRIB#{n:03d}#{mid}")
         return Contribution(**d) if d else None
@@ -186,7 +248,8 @@ class DynamoRepo:
 
     # events
     def append_event(self, e: Event):
-        self._put(f"TANDA#{e.tanda_id}", f"EVENT#{e.ts:012d}#{secrets.token_hex(3)}", "event", item_of(e))
+        # sufijo time_ns: conserva el orden de inserción entre eventos del mismo segundo
+        self._put(f"TANDA#{e.tanda_id}", f"EVENT#{e.ts:012d}#{time.time_ns():020d}{secrets.token_hex(2)}", "event", item_of(e))
     def list_events(self, tid: str) -> list:
         return [Event(**d) for d in self._query(f"TANDA#{tid}", "EVENT#")]
 
@@ -203,3 +266,17 @@ class DynamoRepo:
     def get_tx_key(self, tx_id: str) -> Optional[str]:
         d = self._get(f"TX#{tx_id}", "META")
         return d["key"] if d else None
+
+    # límite de intentos (contador atómico con ttl; DynamoDB borra las ventanas viejas)
+    def incr_counter(self, key: str, window_start: int, *, ttl: int) -> int:
+        res = self.t.update_item(
+            Key={"pk": f"RL#{key}", "sk": f"W#{window_start}"},
+            UpdateExpression="ADD #c :one SET #k = :kind, #t = :ttl",
+            ExpressionAttributeNames={"#c": "count", "#k": "kind", "#t": "ttl"},
+            ExpressionAttributeValues={":one": 1, ":kind": "ratelimit", ":ttl": ttl},
+            ReturnValues="UPDATED_NEW")
+        return int(res["Attributes"]["count"])
+
+    def get_counter(self, key: str, window_start: int) -> int:
+        it = self.t.get_item(Key={"pk": f"RL#{key}", "sk": f"W#{window_start}"}).get("Item")
+        return int(it.get("count", 0)) if it else 0
