@@ -58,7 +58,7 @@ make venv && make test
 ```bash
 make deploy-guided
 ```
-El script despliega, pide `PEY_API_KEY`, `PEY_WEBHOOK_SECRET` y genera `APP_SECRET` con entrada oculta. Luego en el panel de Pey crea el webhook apuntando a la `WebhookUrl` impresa, copia el `whsec_...` y vuelve a cargar el secreto (paso 7 del script). Mientras pruebas: `make deploy MAX_AMOUNT=1`. Confirma el correo de alarmas de SNS si pusiste `ALARM_EMAIL`. Runbook: `docs/06-arquitectura.md`.
+El script despliega, pide `PEY_API_KEY`, `PEY_WEBHOOK_SECRET` y `APP_SECRET` (o lo genera aleatorio) con entrada oculta. Luego en el panel de Pey crea el webhook apuntando a la `WebhookUrl` impresa, copia el `whsec_...` y vuelve a cargar el secreto (paso 7 del script). Mientras pruebas: `make deploy MAX_AMOUNT=1`. Confirma el correo de alarmas de SNS si pusiste `ALARM_EMAIL`. Runbook: `docs/06-arquitectura.md`.
 
 ### 3. Smoke real con $0.01 (no se devuelve)
 ```bash
@@ -67,7 +67,7 @@ cd code/backend && read -rs PEY_API_KEY && export PEY_API_KEY
 ```bash
 python3 scripts/smoke_pey.py --yes --poll 120
 ```
-Paga el QR desde tu app bancaria; confirma que llega el webhook (`make` → `aws logs tail` del WebhookFn, ver docs/06) y anota qué trae `GET /transaction` (¿`metadata.externalMetadata`? ¿`datePaid` en segundos?). Repite con `--bank-account-id ID` cuando haya CLABE `ACTIVE`.
+Paga el QR desde tu app bancaria; confirma que llega el webhook (`aws logs tail <WebhookFnLogGroup> --since 15m`, ver docs/06) y anota qué trae `GET /transaction` (¿`metadata.externalMetadata`? ¿`datePaid` en segundos?). Repite con `--bank-account-id ID` cuando haya CLABE `ACTIVE`.
 
 ### 4. Preguntas al organizador
 Texto listo para copiar: [`submission/preguntas-organizador.md`](submission/preguntas-organizador.md).
