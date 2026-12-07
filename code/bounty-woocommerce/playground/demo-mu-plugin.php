@@ -34,17 +34,17 @@ add_action(
 	}
 );
 
-// Reglas de reescritura: el setup del blueprint las regenera antes de que WooCommerce registre sus endpoints
-// (order-pay, order-received), y entonces /checkout/order-pay/N/ caía en la portada y nunca se veía el QR.
-// Se regeneran una sola vez, ya con WooCommerce cargado (verificado en Playground el 7 dic 2026).
+// Reglas de reescritura autorreparables: en Playground las reglas guardadas a veces no incluyen los endpoints de
+// WooCommerce (order-pay, order-received) y /checkout/order-pay/N/ caía en la portada sin mostrar el QR
+// (visto el 7 dic 2026). Si faltan, se regeneran ya con los endpoints registrados (prioridad 99 en init).
 add_action(
 	'init',
 	function () {
-		if ( get_option( 'tc_demo_rewrite_v1' ) ) {
+		$rules = get_option( 'rewrite_rules' );
+		if ( is_array( $rules ) && false !== strpos( implode( ' ', array_keys( $rules ) ), 'order-pay' ) ) {
 			return;
 		}
 		flush_rewrite_rules( false );
-		update_option( 'tc_demo_rewrite_v1', 1, true );
 	},
 	99
 );

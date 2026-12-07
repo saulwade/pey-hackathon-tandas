@@ -26,7 +26,7 @@
 ## 🟡 Hecho pero sin verificar contra el mundo real
 - **Verificado contra Pey real (7 dic):** API key, QR de $0.01 pagado desde app bancaria, webhook firmado recibido y verificado en AWS, `GET /transaction` = PAID. Cada pago se amarra a su QR por `payableId` (Pey no devuelve nuestra `externalMetadata`).
 - **Push CoDi ("Pagar desde este cel") no probado con Pey real.** No sabemos qué `payableType` trae una transacción de push ni si llega a todos los bancos. El QR sigue visible como alternativa.
-- **Tienda WordPress Playground:** falta un cobro real ($0.10) desde el enlace; Safari sin probar.
+- **Tienda WordPress Playground** (https://d2zs3p9aqz129r.cloudfront.net/tienda.html): verificado el 7 dic que la compra crea el cobro real (POST /orders 201) y muestra el QR CoDi de $0.10. Falta pagarlo desde la app bancaria y ver "¡Pago recibido!"; Safari sin probar.
 - **Shopify:** sin tienda real todavía (ver pasos abajo); `<s-qr-code>` con un `qrString` CoDi largo y el nombre del método manual sin verificar.
 - Tanda completa con 3 celulares reales: pendiente (jueves).
 
@@ -37,11 +37,11 @@
 - URLs exactas: `code/backend/infra/cdk.out/outputs.json` (no se sube a git).
 
 ## 🧑‍💻 PENDIENTES DE SAUL (en orden)
-1. **Leer la respuesta de legal@pey.mx** cuando llegue. Si confirman, cita la respuesta en la entrega; si piden ajustes, avísame.
-2. **Portal del hackatón (https://pey.build/portal):** en comentarios del proyecto menciona que participas en los bounties **WordPress/WooCommerce** y **Shopify** (lo pidió Ramón de Pey en Discord).
-3. **Integrantes:** llena `[INTEGRANTES]` / correo de contacto en `submission/integrantes.md`, lámina 8 del deck y `video/motion/scenes.html`.
+1. **Leer la respuesta de legal@pey.mx** cuando llegue (al 7 dic, sin respuesta). Si confirman, cita la respuesta en la entrega; si piden ajustes, avísame.
+2. **Portal del hackatón:** el portal no tiene campo de comentarios; la mención de bounties va en "Instrucciones para probarlo" al enviar. Texto listo en `submission/portal-envio.md`.
+3. ~~Integrantes~~ hecho: equipo de 1 (Saul Sharif Wade Silva) en entrega, deck y motion. Solo confirma "mayor de 18" en `submission/integrantes.md`.
 4. **Shopify (si quieres ese bounty, ~1 h):** crear cuenta de Shopify Partners/Dev Dashboard y una tienda de desarrollo en MXN → seguir `code/bounty-shopify/README.md` (pasos 2–10). Cuando tengas la tienda, me dices el subdominio y yo despliego con `-c shopify=true`.
-5. **Tienda WordPress:** probar el enlace de Playground y comprar el Café de olla de $0.10 (`code/bounty-woocommerce/DEMO.md`). Yo genero el enlace.
+5. **Tienda WordPress:** pagar desde tu app bancaria un QR de $0.10 de https://d2zs3p9aqz129r.cloudfront.net/tienda.html (Café de olla) y confirmar que cambia a "¡Pago recibido!".
 6. **Jueves 10 en la noche:** tanda real con 3 celulares (QR y "Pagar desde este cel") y grabación. Antes súbele el tope: `make deploy MAX_AMOUNT=50` (o el monto de la cuota de prueba).
 7. **Viernes:** voz en off (`video/guion-voz.md`), llenar los `[CONFIRMAR…]` de `submission/` (liga, tiempo, banco del push, URL del video) y correr `python3 submission/count_words.py`.
 8. **Enviar el viernes** (cierre: sáb 12 dic 23:59 CDMX).
