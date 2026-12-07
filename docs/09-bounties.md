@@ -12,9 +12,10 @@ Qué debe hacer exactamente el proyecto de cada bounty, entregables y criterios 
 | Pieza | Ruta | Estado |
 |---|---|---|
 | Backend de órdenes (QR CoDi, estado, webhook firmado, conciliación, expiración, reporte, auth por tienda) | `code/backend/orders_core/`, `handlers/orders_api.py`, ruteo en `handlers/webhook.py` | **Probado** con pytest en memoria y DynamoDB (moto): `tests/test_orders.py` + `tests/test_orders_v2.py`. Mismo stack CDK que Tanda Clara (cumple requisitos técnicos) |
-| **Plugin WordPress/WooCommerce** | `code/bounty-woocommerce/pey-codi-gateway/` (+ `pey-codi-gateway.zip` instalable) | **Probado en WordPress 7.1.5 + WooCommerce 11.3.1 reales (Docker local)** contra el backend simulado: 18/18 verificaciones E2E. Pruebas PHP de lógica pura: 48/48. **No probado contra Pey real ni contra el backend desplegado en AWS** |
+| **Plugin WordPress/WooCommerce** | `code/bounty-woocommerce/pey-codi-gateway/` (+ `pey-codi-gateway.zip` instalable) | **Probado en WordPress 7.1.5 + WooCommerce 11.3.1 reales (Docker local)** contra el backend simulado: 18/18 verificaciones E2E (v0.3.0, 7 dic). Pruebas PHP de lógica pura: 54/54. En WordPress Playground: la tienda arma sola y el `POST /orders` llega al API de AWS (verificado con token falso → 401). **Falta un cobro real desde Playground** (ver `code/bounty-woocommerce/DEMO.md`) |
 | Backend simulado + entorno local | `code/bounty-woocommerce/dev/` (`backend_sim.py`, `docker-compose.yml`, `setup_wp.sh`, `e2e_playwright.py`) | Usa el código real del Lambda (`handlers/api.py` → `orders_api` → `OrdersService` + `InMemoryRepo`) con un FakePey. Nunca llama a Pey |
-| Capturas | `code/bounty-woocommerce/screenshots/` | Generadas por `e2e_playwright.py` |
+| Capturas | `code/bounty-woocommerce/screenshots/` | Generadas por `e2e_playwright.py` (+ `09-movil-qr.png`, iPhone 13) |
+| **Tienda pública (jurado)** | `code/bounty-woocommerce/playground/` (`build_blueprint.py`, `setup.php`, `demo-mu-plugin.php`) + `DEMO.md` | Blueprint de WordPress Playground: WooCommerce + plugin desde GitHub, MXN, 3 productos de $1 o menos, pasarela contra AWS |
 | **Shopify** | — | **No construido.** Una app de pagos de Shopify suele requerir aprobación de Shopify (⚠️ no verificado). Alternativa: app personalizada que cree el QR y marque el pedido pagado vía Admin API (`prompts/07`) |
 
 ## Contrato `/orders` (auth: `X-Store-Id` + `X-Store-Token` = HMAC(APP_SECRET, "store:<id>"))

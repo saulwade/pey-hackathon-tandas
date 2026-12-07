@@ -116,12 +116,39 @@ final class Pey_CoDi_Logic {
 	 * y cambia el carrito, WooCommerce reutiliza el mismo pedido con otro total: entonces es otra referencia
 	 * (el backend rechazaría la misma referencia con otro monto).
 	 *
-	 * @param int $order_id ID del pedido.
-	 * @param int $cents    Total en centavos.
+	 * La clave de sitio evita choques cuando varias instalaciones comparten el mismo ID de tienda (p. ej. cada
+	 * demo de WordPress Playground empieza con el pedido #1): sin ella, el pedido #15 de un sitio reutilizaría
+	 * la orden —y el pago— del pedido #15 de otro.
+	 *
+	 * @param int    $order_id ID del pedido.
+	 * @param int    $cents    Total en centavos.
+	 * @param string $site_key Clave aleatoria de esta instalación (vacía = formato anterior).
 	 * @return string
 	 */
-	public static function reference_for( $order_id, $cents ) {
-		return 'WC-' . (int) $order_id . '-' . (int) $cents;
+	public static function reference_for( $order_id, $cents, $site_key = '' ) {
+		$site = self::valid_site_key( $site_key ) ? $site_key . '-' : '';
+		return 'WC-' . $site . (int) $order_id . '-' . (int) $cents;
+	}
+
+	/**
+	 * ¿Clave de sitio válida? (alfanumérica, 6 a 16; cabe en la referencia del backend de 60 caracteres).
+	 *
+	 * @param mixed $key Clave.
+	 * @return bool
+	 */
+	public static function valid_site_key( $key ) {
+		return is_string( $key ) && 1 === preg_match( '/^[A-Za-z0-9]{6,16}$/', $key );
+	}
+
+	/**
+	 * Segundos que le quedan al QR (0 si ya venció o no se conoce).
+	 *
+	 * @param int $expires_at Unix de vencimiento.
+	 * @param int $now        Unix actual.
+	 * @return int
+	 */
+	public static function seconds_left( $expires_at, $now ) {
+		return max( 0, (int) $expires_at - (int) $now );
 	}
 
 	/**
