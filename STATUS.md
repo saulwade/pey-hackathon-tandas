@@ -33,6 +33,22 @@ Ninguno de seguridad abierto (ver `docs/15`). Aceptados para el demo: G-9 a G-12
 
 ## 🧑‍💻 NECESITA HUMANO (Saul, en este orden)
 
+### 🔗 Links (dónde iniciar sesión / crear cuentas)
+| Para qué | Link |
+|---|---|
+| Pey: crear perfil | https://portal.pey.mx |
+| Pey: cuenta de pago CoDi (Finanzas) | https://portal.pey.mx/finance |
+| Pey: API key y webhook (Desarrollador) | https://portal.pey.mx/developers |
+| Pey: tutorial API key (incluye la CLABE de prueba que se activa al instante) | https://docs.pey.mx/docs/tutorials/getting-started/create-an-api-key/ |
+| Pey: tutorial webhooks (1 webhook por API key) | https://docs.pey.mx/docs/tutorials/getting-started/set-up-webhooks/ |
+| Hackatón: registro y premios | https://pey.build · https://pey.build/prizes |
+| AWS: crear cuenta | https://signin.aws.amazon.com/signup?request_type=register |
+| AWS: llaves de acceso para `aws configure` (IAM) | https://console.aws.amazon.com/iam/home#/security_credentials |
+| AWS: alerta de presupuesto | https://console.aws.amazon.com/billing/home#/budgets |
+| AWS CLI (instalar) | https://aws.amazon.com/cli/ |
+| GitHub: ocultar tu correo | https://github.com/settings/emails |
+| Repo y CI | https://github.com/saulwade/pey-hackathon-tandas · https://github.com/saulwade/pey-hackathon-tandas/actions |
+
 ### 1. API key de Pey + registrar mínimo 3 CLABEs — **HOY/lunes a primera hora**
 Carga la llave sin que quede en el historial ni en archivos:
 ```bash
