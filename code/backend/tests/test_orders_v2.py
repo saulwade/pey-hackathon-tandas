@@ -332,3 +332,60 @@ def test_orden_solo_acepta_tx_de_su_propio_qr(svc, fake):
     assert svc._apply({"transaction_id": "TOTRO", "amount_cents": 3000, "order_id": o["orderId"]})["status"] == "not_confirmed"
     fake.transactions["TMIO"] = dict(base, id="TMIO", payableId=o["qrId"])
     assert svc._apply({"transaction_id": "TMIO", "amount_cents": 3000, "order_id": o["orderId"]})["status"] == "paid"
+
+
+# ------------------------------------------------- endurecimiento /orders (7 dic)
+def _http(svc, fake, store, method="POST", body=None, ip="1.2.3.4", path="/orders"):
+    h = {"X-Store-Id": store, "X-Store-Token": store_token(APP, store)}
+    ev_ = {"httpMethod": method, "path": path, "headers": h, "requestContext": {"identity": {"sourceIp": ip}}}
+    if body is not None:
+        ev_["body"] = json.dumps(body)
+    r = api.lambda_handler(ev_)
+    return r["statusCode"], json.loads(r["body"])
+
+
+@pytest.fixture
+def wired(svc, fake):
+    wiring.set_orders(svc)
+    wiring.set_service(TandaService(svc.repo, fake), {"PEY_WEBHOOK_SECRET": SECRET, "APP_SECRET": APP})
+    yield
+    wiring.set_orders(None); wiring.set_service(None, None)
+
+
+def test_client_cap_valueerror_is_422_and_releases_lock(svc, fake, wired):
+    def capped(*a, **k):
+        raise ValueError("amount excede el tope de seguridad")
+    orig, fake.create_qr = fake.create_qr, capped
+    code, body = _http(svc, fake, "tienda1", body={"amountMxn": 5, "reference": "WC-CAP"})
+    assert code == 422 and body["error"] == "amount_over_cap"
+    fake.create_qr = orig
+    code, _ = _http(svc, fake, "tienda1", body={"amountMxn": 5, "reference": "WC-CAP"})
+    assert code == 201  # el candado se liberó: no queda "creating" 60 s
+
+
+def test_demo_store_caps_amount_and_hides_list(svc, fake, wired):
+    code, body = _http(svc, fake, "demo-playground", body={"amountMxn": 1.01, "reference": "WC-D1"})
+    assert code == 422 and body["error"] == "demo_amount_cap"
+    assert _http(svc, fake, "demo-playground", body={"amountMxn": 0.10, "reference": "WC-D2"})[0] == 201
+    code, body = _http(svc, fake, "demo-playground", method="GET")
+    assert code == 403 and body["error"] == "demo_list_disabled"
+    assert _http(svc, fake, "tienda1", method="GET")[0] == 200
+
+
+def test_demo_store_rate_limited_per_ip_and_store(svc, fake, wired):
+    for i in range(10):
+        assert _http(svc, fake, "demo-playground", body={"amountMxn": 0.1, "reference": f"WC-R{i}"}, ip="9.9.9.9")[0] == 201
+    code, body = _http(svc, fake, "demo-playground", body={"amountMxn": 0.1, "reference": "WC-R10"}, ip="9.9.9.9")
+    assert code == 429 and body["error"] == "rate_limited"
+    for i in range(20):  # otras IPs hasta el tope de la tienda (30)
+        assert _http(svc, fake, "demo-playground", body={"amountMxn": 0.1, "reference": f"WC-S{i}"}, ip=f"8.8.8.{i}")[0] == 201
+    assert _http(svc, fake, "demo-playground", body={"amountMxn": 0.1, "reference": "WC-S99"}, ip="7.7.7.7")[0] == 429
+
+
+def test_real_store_not_limited_by_ip(svc, fake, wired):
+    for i in range(15):  # todas desde la IP del servidor de la tienda
+        assert _http(svc, fake, "tienda1", body={"amountMxn": 1, "reference": f"WC-T{i}"}, ip="5.5.5.5")[0] == 201
+
+
+def test_cors_lists_store_headers():
+    assert "x-store-token" in api.CORS["access-control-allow-headers"]

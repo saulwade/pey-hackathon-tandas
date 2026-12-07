@@ -31,7 +31,7 @@ from tanda_core.validation import MAX_BODY_BYTES
 
 from . import orders_api, wiring
 
-CORS = {"access-control-allow-origin": "*", "access-control-allow-headers": "content-type,x-member-token,x-member-id",
+CORS = {"access-control-allow-origin": "*", "access-control-allow-headers": "content-type,x-member-token,x-member-id,x-store-id,x-store-token",
         "access-control-allow-methods": "GET,POST,OPTIONS", "content-type": "application/json"}
 
 _STATUS = {"unauthorized": 401, "token_expired": 401, "not_found": 404, "tanda_not_found": 404,
@@ -121,7 +121,8 @@ def _route(event, method: str, path: str, svc, secret: str, limiter: RateLimiter
         log("server_misconfigured", "error", reason="APP_SECRET")
         raise TandaError("server_misconfigured", "El servicio no está configurado; intenta más tarde.", http_status=503)
     if is_orders:
-        return orders_api.route(event, method, path, _parse_body(event) if method == "POST" else {}, secret, _resp)
+        return orders_api.route(event, method, path, _parse_body(event) if method == "POST" else {}, secret, _resp,
+                                limiter=limiter, ip=_source_ip(event))
     body = _parse_body(event) if method == "POST" else {}
     ip = _source_ip(event)
 

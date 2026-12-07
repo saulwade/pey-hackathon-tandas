@@ -89,6 +89,9 @@ LIMITS = {
     "push_member": Limit(3, 600),
     "rotate_member": Limit(5, 3600),
     "recover_member": Limit(20, 3600),
+    "order_create_store": Limit(120, 600),
+    "order_create_demo_store": Limit(30, 600),
+    "order_create_demo_ip": Limit(10, 600),
 }
 
 

@@ -12,16 +12,31 @@ from __future__ import annotations
 
 import re
 
-from orders_core.service import OrderError, check_store
+from orders_core.service import OrderError, check_store, parse_amount_cents
 
 from . import wiring
 
 _HTTP = {"unauthorized": 401, "order_not_found": 404, "not_found": 404, "reference_conflict": 409,
          "order_in_progress": 409, "pey_charge_failed": 502, "pey_unknown_outcome": 502, "pey_verify_failed": 502,
-         "pey_not_configured": 500}
+         "pey_not_configured": 500, "amount_over_cap": 422, "demo_amount_cap": 422, "demo_list_disabled": 403}
+
+# Tiendas `demo-*` (p. ej. la de WordPress Playground): su token viaja dentro de un enlace público, así que se
+# limitan más: tope $1 MXN por orden, 30 órdenes/10 min por tienda y 10 por IP, y sin listado de órdenes.
+DEMO_PREFIX = "demo-"
+DEMO_MAX_CENTS = 100
 
 
-def route(event, method, path, body, secret, _resp):
+def _limit_create(limiter, store: str, ip) -> None:
+    if limiter is None:
+        return
+    if store.startswith(DEMO_PREFIX):
+        limiter.hit("order_create_demo_ip", ip or "unknown")  # en Playground la IP es la del navegador del visitante
+        limiter.hit("order_create_demo_store", store)
+    else:
+        limiter.hit("order_create_store", store)  # tiendas reales: todas salen de la IP del servidor, no se limita por IP
+
+
+def route(event, method, path, body, secret, _resp, *, limiter=None, ip=None):
     h = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
     try:
         store = h.get("x-store-id", "") or ""
@@ -30,9 +45,15 @@ def route(event, method, path, body, secret, _resp):
         if path == "/orders" and method == "POST":
             if not isinstance(body, dict):
                 raise OrderError("bad_body")
+            is_demo = store.startswith(DEMO_PREFIX)
+            if is_demo and parse_amount_cents(body.get("amountMxn"), 10**12) > DEMO_MAX_CENTS:
+                raise OrderError("demo_amount_cap")
+            _limit_create(limiter, store, ip)
             res = o.create_order(store, body.get("amountMxn"), body.get("reference"), body.get("description", ""))
             return _resp(200 if res.get("reused") else 201, res)
         if path == "/orders" and method == "GET":
+            if store.startswith(DEMO_PREFIX):
+                raise OrderError("demo_list_disabled")
             q = event.get("queryStringParameters") or {}
             return _resp(200, o.list_orders(store, status=q.get("status"), ts_from=q.get("from"), ts_to=q.get("to"),
                                             limit=q.get("limit"), cursor=q.get("cursor")))

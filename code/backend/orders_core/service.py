@@ -200,6 +200,10 @@ class OrdersService:
             self.store.release(*rk, "order_ref", oid)
             code = "pey_unknown_outcome" if isinstance(exc, PeyUnknownOutcome) else "pey_charge_failed"
             raise OrderError(code, exc.type) from exc
+        except ValueError as exc:
+            # tope de seguridad del cliente (PEY_MAX_AMOUNT_MXN) u otra validación local: Pey nunca se llamó
+            self.store.release(*rk, "order_ref", oid)
+            raise OrderError("amount_over_cap") from exc
         qr = pey_fields.qr_created(resp)
         if not qr["id"] or not qr["qr_string"]:
             self.store.release(*rk, "order_ref", oid)
