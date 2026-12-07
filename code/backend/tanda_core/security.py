@@ -86,6 +86,7 @@ LIMITS = {
     "auth_fail_ip": Limit(30, 600),
     "auth_fail_member": Limit(10, 600),
     "charge_member": Limit(6, 600),
+    "push_member": Limit(3, 600),
     "rotate_member": Limit(5, 3600),
     "recover_member": Limit(20, 3600),
 }

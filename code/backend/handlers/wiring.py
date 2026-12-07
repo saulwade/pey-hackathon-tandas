@@ -66,7 +66,8 @@ def get_service() -> TandaService:
         cap = os.environ.get("PEY_MAX_AMOUNT_MXN")
         pey = PeyClient(sec["PEY_API_KEY"], max_amount_mxn=float(cap) if cap else None) if sec.get("PEY_API_KEY") else None
         table = boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])
-        _service = TandaService(DynamoRepo(table), pey)
+        # allow_collector=False (default, explícito): producción nunca concentra pagos de terceros (reglas §7).
+        _service = TandaService(DynamoRepo(table), pey, allow_collector=False)
     return _service
 
 
