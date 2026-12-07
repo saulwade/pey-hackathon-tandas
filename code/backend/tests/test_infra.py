@@ -175,3 +175,31 @@ def test_web_opcional_s3_privado_cloudfront_oac(tpl, tpl_full):
         "DefaultRootObject": "index.html",
         "DefaultCacheBehavior": Match.object_like({"ViewerProtocolPolicy": "redirect-to-https"}),
     })})
+
+
+# ------------------------------------------------------- G-8: WAF por IP
+def test_waf_limite_por_ip_asociado_al_stage(tpl, tmp_path_factory):
+    tpl.resource_count_is("AWS::WAFv2::WebACL", 1)
+    tpl.resource_count_is("AWS::WAFv2::WebACLAssociation", 1)
+    acl = next(iter(_of_type(tpl, "AWS::WAFv2::WebACL").values()))["Properties"]
+    assert acl["Scope"] == "REGIONAL" and "Allow" in acl["DefaultAction"]
+    rule = acl["Rules"][0]
+    assert "Block" in rule["Action"]
+    rb = rule["Statement"]["RateBasedStatement"]
+    assert rb["AggregateKeyType"] == "IP" and rb["Limit"] == 1000
+    # el webhook de Pey queda fuera del límite
+    assert rb["ScopeDownStatement"]["NotStatement"]["Statement"]["ByteMatchStatement"]["SearchString"] == "/webhooks/pey"
+    sin_waf = _synth(tmp_path_factory, "cdk-nowaf", {"waf": "false"})
+    sin_waf.resource_count_is("AWS::WAFv2::WebACL", 0)
+
+
+# ------------------------------------------------ G-13: CSP como cabecera
+def test_cloudfront_csp_cabecera_con_dominio_del_api(tpl_full):
+    pols = _of_type(tpl_full, "AWS::CloudFront::ResponseHeadersPolicy")
+    assert len(pols) == 1
+    sec = next(iter(pols.values()))["Properties"]["ResponseHeadersPolicyConfig"]["SecurityHeadersConfig"]
+    csp = json.dumps(sec["ContentSecurityPolicy"])
+    assert "frame-ancestors 'none'" in csp and "execute-api" in csp
+    assert "connect-src 'self' https:;" not in csp  # ya no "cualquier https"
+    assert sec["FrameOptions"]["FrameOption"] == "DENY"
+    assert sec["StrictTransportSecurity"]["AccessControlMaxAgeSec"] == 31536000

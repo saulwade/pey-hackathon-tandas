@@ -1,4 +1,4 @@
-# STATUS — Tanda Clara · 6 dic 2026 (noche)
+# STATUS — Tanda Clara · 7 dic 2026
 
 ## ✅ Hecho y verificado (cómo)
 | Qué | Verificación |
@@ -7,8 +7,9 @@
 | Backend endurecido: validación, tokens `v1` con expiración/rotación, rate limit (429), logs JSON sin PII, errores de Pey → HTTP claros, `PeyUnknownOutcome` sin reintento ciego, GSI1 sin Scan, escrituras condicionales | pytest memoria + DynamoDB (moto) (agente B) |
 | Tanda de **12 integrantes** de punta a punta (12 rondas, 132 pagos por webhook, confirmaciones, ledger sin PII) | `tests/test_b_e2e.py` |
 | Revisión de seguridad independiente: 6 fallas corregidas (secretos fail-open, ruteo de webhook, metadata cruzada, etc.) | `tests/test_g_adversarial.py` (94 casos), `docs/15-revision-seguridad.md` |
-| **Suite completa: 426 passed, 1 skipped** | `make test` tras el último merge |
-| Front móvil-primero (vanilla JS, CSP, sin `innerHTML`, QR propio, auto-refresh, a11y) | Playwright móvil+escritorio contra el backend real en memoria (`code/web/dev/e2e_test.py`), 35 capturas en `docs/screenshots/` |
+| **Suite completa: 435 passed, 1 skipped** | `make test` tras el último merge |
+| Pendientes de seguridad cerrados (7 dic): G-7 vigencia del token = toda la tanda + "Reenviar acceso" del organizador · G-8 WAF por IP · G-13 CSP como cabecera en CloudFront · CI en Node 24 | pytest + `cdk synth` + Playwright (paso nuevo de recuperación) |
+| Front móvil-primero (vanilla JS, CSP, sin `innerHTML`, QR propio, auto-refresh, a11y) | Playwright móvil+escritorio contra el backend real en memoria (`code/web/dev/e2e_test.py`), 36 capturas en `docs/screenshots/` |
 | CDK: GSI1, IAM mínimo (sin Scan ni comodines), 9 alarmas, logs 14 d, web S3+CloudFront OAC opcional | `cdk synth` sin credenciales (default y `web=true`) + 12 tests de síntesis |
 | Makefile, `scripts/deploy.sh`, CI (pytest, synth, php -l, tests PHP, shellcheck; actions fijadas por SHA) | `bash -n`/shellcheck locales; **CI verde en GitHub** (pytest, synth, PHP) |
 | Plugin WooCommerce v0.2.0 (nonces, escapes, HPOS, bloques, idempotencia, monto exacto MXN) | WordPress 7.1 + WooCommerce 11.3 en Docker: e2e 18/18; `php tests/run.php` 48/48; `php -l` limpio |
@@ -26,7 +27,7 @@
 - API key de Pey, CLABEs activas (hasta 5 días hábiles), credenciales AWS, respuesta del organizador.
 
 ## Pendientes conocidos (no bloquean la demo)
-G-7 recuperación de acceso si vence el token (OTP / reemisión por organizador) · G-8 WAF/usage plan · G-13 CSP como header en CloudFront · el correo personal aparece como autor de los commits (ver abajo).
+Ninguno de seguridad abierto (ver `docs/15`). Aceptados para el demo: G-9 a G-12. El WAF cuesta ~US$6/mes: si la cuenta es personal y quieres $0, despliega con `-c waf=false`.
 
 ---
 
@@ -75,4 +76,4 @@ Texto listo para copiar: [`submission/preguntas-organizador.md`](submission/preg
 Tomas: [`video/lista-de-tomas.md`](video/lista-de-tomas.md) · guion: [`video/guion-voz.md`](video/guion-voz.md) · subtítulos: [`video/subtitulos.srt`](video/subtitulos.srt). Llena `[URL DEL DEMO]` e `[INTEGRANTES]` en `video/motion/scenes.html` y re-renderiza. Luego llena todos los `[CONFIRMAR…]` de `submission/` y corre `python3 submission/count_words.py`.
 
 ### 6. Privacidad del repo (decisión tuya)
-Los commits llevan tu correo personal como autor y el repo es público. Si prefieres ocultarlo: activa "Keep my email addresses private" en GitHub y usa tu correo `@users.noreply.github.com` en `git config user.email` para los siguientes commits.
+Hecho para lo nuevo: este repo ya tiene `git config --local user.email` = tu correo `noreply` de GitHub, así que los commits desde el 7 dic ya no muestran tu correo. Los commits anteriores sí lo muestran; borrarlo de ahí exige reescribir el historial y `push --force` (no lo hice). Activa también "Keep my email addresses private" en https://github.com/settings/emails.

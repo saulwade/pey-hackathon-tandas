@@ -6,6 +6,7 @@
   GET  /tandas/{id}/events                               -> bitácora pública
   POST /tandas/{id}/members                              -> unirse (devuelve memberToken + memberTokenExpiresAt)
   POST /tandas/{id}/members/{memberId}/token             -> [ese miembro] rota su token (invalida el anterior)
+  POST /tandas/{id}/slots/{n}/recover                    -> [organizador] reemite el acceso de quien está en el lugar n
   POST /tandas/{id}/start                                -> [organizador] inicia (requiere CLABEs ACTIVE)
   POST /tandas/{id}/rounds/{n}/charge                    -> [miembro] genera su QR de cuota
   POST /tandas/{id}/rounds/{n}/confirm                   -> [receptor] confirma "recibí"
@@ -152,6 +153,12 @@ def _route(event, method: str, path: str, svc, secret: str, limiter: RateLimiter
             raise TandaError("unauthorized", http_status=401)
         limiter.hit("rotate_member", f"{tid}:{mid}")
         return _resp(200, svc.rotate_member_token(tid, mid, secret))
+    m = re.fullmatch(rf"/tandas/({_ID})/slots/(\d{{1,3}})/recover", path)
+    if m and method == "POST":
+        tid, slot = m.group(1), int(m.group(2))
+        mid = _auth(event, svc, limiter, secret, tid)
+        limiter.hit("recover_member", tid)
+        return _resp(200, svc.recover_member_access(tid, mid, slot, secret))
     m = re.fullmatch(rf"/tandas/({_ID})/start", path)
     if m and method == "POST":
         tid = m.group(1)
@@ -210,6 +217,7 @@ def _template(path: str) -> str:
     """Ruta sin ids (para logs agregables y sin datos de usuario)."""
     p = re.sub(r"^/tandas/[^/]+", "/tandas/{id}", path)
     p = re.sub(r"/members/[^/]+/token$", "/members/{memberId}/token", p)
+    p = re.sub(r"/slots/\d+/recover$", "/slots/{n}/recover", p)
     p = re.sub(r"/rounds/\d+/", "/rounds/{n}/", p)
     p = re.sub(r"^/orders/[^/]+", "/orders/{id}", p)
     return p[:80]

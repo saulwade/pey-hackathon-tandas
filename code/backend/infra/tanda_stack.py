@@ -11,6 +11,8 @@ Contexto (`cdk synth -c clave=valor`), todo opcional:
   web=true                 publica code/web en S3 privado + CloudFront (HTTPS) con OAC
   reserved_concurrency=N   concurrencia reservada para API y webhook (cuentas nuevas tienen límite 10: no usar ahí)
   legacy_scan=true         vuelve a permitir dynamodb:Scan (ya no hace falta: repo.py consulta GSI1)
+  waf=false                no crea el WAF (por defecto sí: límite por IP sobre la API, ~6 USD/mes; hallazgo G-8)
+  waf_ip_limit=N           peticiones por IP en 5 min antes de bloquear (por defecto 1000; CGNAT comparte IPs)
 """
 from pathlib import Path
 
@@ -31,6 +33,7 @@ from aws_cdk import aws_s3_deployment as s3deploy
 from aws_cdk import aws_secretsmanager as sm
 from aws_cdk import aws_sns as sns
 from aws_cdk import aws_sns_subscriptions as subs
+from aws_cdk import aws_wafv2 as waf
 from constructs import Construct
 
 BACKEND = Path(__file__).resolve().parent.parent
@@ -143,6 +146,30 @@ class TandaStack(cdk.Stack):
         # todo lo demás -> API
         rest.root.add_proxy(default_integration=apigw.LambdaIntegration(api_fn), any_method=True)
 
+        # ------------------------------------------------- WAF: límite por IP (G-8)
+        # El throttle del stage (20 rps) es compartido: sin esto, un solo cliente podía agotar el API para todos.
+        if _ctx_bool(self.node, "waf", True):
+            ip_limit = int(ctx("waf_ip_limit") or 1000)
+            W = waf.CfnWebACL
+            es_webhook = W.StatementProperty(byte_match_statement=W.ByteMatchStatementProperty(
+                field_to_match=W.FieldToMatchProperty(uri_path={}), positional_constraint="ENDS_WITH",
+                search_string=WEBHOOK_PATH, text_transformations=[W.TextTransformationProperty(priority=0, type="NONE")]))
+            # el webhook de Pey no se limita aquí (lo protege la firma; Pey reintenta)
+            por_ip = W.RateBasedStatementProperty(
+                limit=ip_limit, aggregate_key_type="IP", evaluation_window_sec=300,
+                scope_down_statement=W.StatementProperty(not_statement=W.NotStatementProperty(statement=es_webhook)))
+            regla = W.RuleProperty(
+                name="LimitePorIp", priority=0, action=W.RuleActionProperty(block={}),
+                statement=W.StatementProperty(rate_based_statement=por_ip),
+                visibility_config=W.VisibilityConfigProperty(cloud_watch_metrics_enabled=True,
+                                                             metric_name="tandaClaraLimitePorIp",
+                                                             sampled_requests_enabled=False))
+            acl = W(self, "ApiWaf", scope="REGIONAL", default_action=W.DefaultActionProperty(allow={}), rules=[regla],
+                    visibility_config=W.VisibilityConfigProperty(cloud_watch_metrics_enabled=True,
+                                                                 metric_name="tandaClaraWaf", sampled_requests_enabled=False))
+            waf.CfnWebACLAssociation(self, "ApiWafAssoc", web_acl_arn=acl.attr_arn,
+                                     resource_arn=rest.deployment_stage.stage_arn)
+
         # ----------------------------------------------------------- programación
         events.Rule(self, "Hourly", description="Tanda Clara: recordatorios y conciliación cada hora",
                     schedule=events.Schedule.rate(cdk.Duration.hours(1)),
@@ -190,6 +217,24 @@ class TandaStack(cdk.Stack):
                 encryption=s3.BucketEncryption.S3_MANAGED, enforce_ssl=True,
                 removal_policy=cdk.RemovalPolicy.DESTROY, auto_delete_objects=True,
             )
+            # CSP como cabecera (G-13): connect-src solo a la propia distribución y al dominio exacto del API.
+            # El <meta> de index.html sigue para desarrollo local; el navegador aplica ambas (la intersección).
+            api_origin = f"https://{rest.rest_api_id}.execute-api.{self.region}.{self.url_suffix}"
+            csp = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "
+                   f"connect-src 'self' {api_origin}; object-src 'none'; base-uri 'none'; form-action 'self'; "
+                   "frame-ancestors 'none'; upgrade-insecure-requests")
+            headers = cf.ResponseHeadersPolicy(
+                self, "WebHeaders", comment="Tanda Clara: CSP + cabeceras de seguridad",
+                security_headers_behavior=cf.ResponseSecurityHeadersBehavior(
+                    content_security_policy=cf.ResponseHeadersContentSecurityPolicy(content_security_policy=csp, override=True),
+                    content_type_options=cf.ResponseHeadersContentTypeOptions(override=True),
+                    frame_options=cf.ResponseHeadersFrameOptions(frame_option=cf.HeadersFrameOption.DENY, override=True),
+                    referrer_policy=cf.ResponseHeadersReferrerPolicy(
+                        referrer_policy=cf.HeadersReferrerPolicy.NO_REFERRER, override=True),
+                    strict_transport_security=cf.ResponseHeadersStrictTransportSecurity(
+                        access_control_max_age=cdk.Duration.days(365), include_subdomains=True, override=True),
+                ),
+            )
             dist = cf.Distribution(
                 self, "WebCdn", comment="Tanda Clara front", default_root_object="index.html",
                 price_class=cf.PriceClass.PRICE_CLASS_100,
@@ -197,7 +242,7 @@ class TandaStack(cdk.Stack):
                     origin=origins.S3BucketOrigin.with_origin_access_control(bucket),
                     viewer_protocol_policy=cf.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
                     cache_policy=cf.CachePolicy.CACHING_OPTIMIZED,
-                    response_headers_policy=cf.ResponseHeadersPolicy.SECURITY_HEADERS,
+                    response_headers_policy=headers,
                 ),
             )
             s3deploy.BucketDeployment(

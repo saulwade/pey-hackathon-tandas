@@ -226,6 +226,25 @@ def flow(run: Run):
     expect(org.get_by_role("link", name=re.compile("Pagar mi cuota"))).to_be_visible()  # el token nuevo sí autentica
     print("  rotación de token OK")
 
+    # Recuperar acceso (G-7): el organizador reenvía el acceso de #3; en un celular nuevo funciona y el viejo ya no
+    org.evaluate("Object.defineProperty(navigator, 'share', { value: undefined, configurable: true })")
+    org.once("dialog", lambda d: d.accept())
+    org.locator('[data-fk="recover-3"]').click()
+    org.wait_for_function("navigator.clipboard.readText().then(t => t.includes('/acceso?'))", timeout=10000)
+    link = org.evaluate("navigator.clipboard.readText()")
+    assert "#/t/" in link and "&k=v1." in link
+    nuevo = run.page()
+    nuevo.goto(link)
+    nuevo.wait_for_url(re.compile(rf"#/t/{tid}$"), timeout=10000)  # el token sale de la URL
+    expect(nuevo.get_by_role("link", name=re.compile("Pagar mi cuota"))).to_be_visible(timeout=10000)
+    friends[1].reload()
+    friends[1].get_by_role("link", name=re.compile("Pagar mi cuota")).click()
+    expect(friends[1].locator(".notice")).to_contain_text("reenvíe tu acceso", timeout=10000)
+    friends[1].goto(f"{run.base}#/t/{tid}")
+    if run.kind == "mobile":
+        run.shot(org, "10b-reenviar-acceso", full=True)
+    print("  recuperación de acceso OK")
+
     # Vista pública de alguien que no es integrante + error legible
     viewer = run.page()
     viewer.goto(f"{run.base}#/t/{tid}")
@@ -241,8 +260,8 @@ def flow(run: Run):
     run.shot(viewer, "12-error-tanda-no-existe")
 
     # Recibí de otro miembro → error mapeado (not_recipient no aplica: el botón no aparece); pagar fuera de turno:
-    friends[1].goto(f"{run.base}#/t/{tid}/pagar/1")
-    expect(friends[1].locator(".notice")).to_contain_text("no está recibiendo pagos", timeout=10000)
+    nuevo.goto(f"{run.base}#/t/{tid}/pagar/1")  # #3 ahora vive en el celular nuevo (el viejo quedó revocado)
+    expect(nuevo.locator(".notice")).to_contain_text("no está recibiendo pagos", timeout=10000)
 
     # Skeleton de carga: la petición del libro se deja colgada a propósito
     sk = run.page()
@@ -251,7 +270,7 @@ def flow(run: Run):
     sk.wait_for_selector(".sk")
     run.shot(sk, "00-cargando-skeleton", full=False)
 
-    for p in [org, viewer, sk, *friends]:
+    for p in [org, viewer, sk, nuevo, *friends]:
         p.context.close()
 
 

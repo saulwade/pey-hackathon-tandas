@@ -236,9 +236,9 @@
     timeout: 'El servidor tardó demasiado en responder. Inténtalo de nuevo en un momento.',
     not_found: 'No encontramos lo que buscabas.',
     internal: 'Algo falló de nuestro lado. Inténtalo de nuevo en un momento.',
-    unauthorized: 'No pudimos confirmar que eres integrante de esta tanda. Ábrela desde el mismo celular con el que te uniste.',
-    token_expired: 'Tu acceso venció. Vuelve a unirte o pide ayuda a quien organiza.',
-    not_organizer: 'Solo quien organiza la tanda puede iniciarla.',
+    unauthorized: 'No pudimos confirmar que eres integrante de esta tanda. Ábrela desde el mismo celular con el que te uniste o pide a quien organiza que te reenvíe tu acceso.',
+    token_expired: 'Tu acceso venció. Pide a quien organiza que te reenvíe tu acceso.',
+    not_organizer: 'Solo quien organiza la tanda puede hacer esto.',
     already_confirmed: 'Esta ronda ya estaba confirmada como recibida.',
     phone_already_joined: 'Ese celular ya está en esta tanda. Cada integrante usa su propio número.',
     round_not_disputable: 'Esta ronda ya no se puede reportar.',
@@ -1037,10 +1037,33 @@
           return h('li', { class: `item${me && me.slot === m.slot ? ' item--me' : ''}` },
             h('span', { class: 'avatar', 'aria-hidden': 'true', text: String(m.slot) }),
             h('div', null, h('div', { class: 'item__name', text: m.name + (me && me.slot === m.slot ? ' (tú)' : '') }),
-              h('div', { class: 'item__sub', text: rec ? `Recibe ronda ${rec.round} · ${fmtShort(rec.dueDate)}` : '' })),
+              h('div', { class: 'item__sub', text: rec ? `Recibe ronda ${rec.round} · ${fmtShort(rec.dueDate)}` : '' }),
+              me && me.isOrganizer && me.slot !== m.slot
+                ? h('button', { class: 'linkbtn', type: 'button', 'data-fk': `recover-${m.slot}`, 'aria-label': `Reenviar acceso a ${m.name}`, onclick: (e) => recoverAccess(m, e.currentTarget) }, 'Reenviar acceso')
+                : null),
             ts == null ? h('span', { class: 'chip chip--neutral', text: 'Sin pagos aún' })
               : h('span', { class: `chip ${ts >= 0.9 ? 'chip--paid' : ts >= 0.6 ? 'chip--pending' : 'chip--late'}`, text: `${Math.round(ts * 100)}% puntual` }));
         })));
+    }
+
+    // Quien organiza reemite el acceso de alguien que cambió de celular o lo perdió (hallazgo G-7).
+    // El link lleva el token nuevo en el #hash (no viaja al servidor); el anterior deja de servir.
+    async function recoverAccess(m, btn) {
+      if (!window.confirm(`¿Reenviar acceso a #${m.slot} ${m.name}? Su acceso anterior dejará de funcionar. Mándale el link solo a esa persona.`)) return;
+      btn.disabled = true;
+      try {
+        const res = await api(`/tandas/${encodeURIComponent(tid)}/slots/${m.slot}/recover`, { method: 'POST', body: {}, auth: getMe(tid) });
+        const q = new URLSearchParams({ m: res.memberId, k: res.memberToken, s: String(res.slot), e: String(res.memberTokenExpiresAt || '') });
+        const link = `${location.origin}${location.pathname}${location.search}#/t/${encodeURIComponent(tid)}/acceso?${q}`;
+        if (navigator.share) {
+          try { await navigator.share({ title: 'Tu acceso a la tanda', text: `Tu acceso a la tanda (lugar #${res.slot}). No lo compartas con nadie más.`, url: link }); return; } catch (_) { /* cancelado */ }
+        }
+        copyText(link, `Link de acceso copiado. Mándaselo solo a #${res.slot}.`);
+      } catch (err) {
+        toast(humanError(err).text || 'No se pudo reenviar el acceso.', 'err');
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     const feedBox = h('ul', { class: 'feed' });
@@ -1390,6 +1413,24 @@
     };
   }
 
+  // Link de acceso reemitido por quien organiza: guarda el token y lo quita de la URL/historial.
+  function AccessView(tid, q) {
+    const mid = q.get('m') || '', tok = q.get('k') || '', slot = Number(q.get('s')) || null, exp = Number(q.get('e')) || null;
+    const prev = getMe(tid);
+    const ok = validId(mid) && /^v1\.\d{1,12}\.\d{1,6}\.[0-9a-f]{64}$/.test(tok);
+    if (ok && prev && prev.memberId !== mid && prev.isOrganizer) {
+      return { el: h('section', { class: 'view' }, emptyState('Este link es para otra persona', 'Tú organizas esta tanda desde este celular. Mándale el link a quien perdió su acceso.', h('a', { class: 'btn btn--primary', href: `#/t/${encodeURIComponent(tid)}`, text: 'Ver la tanda' }))), title: 'Acceso · Tanda Clara' };
+    }
+    if (!ok) {
+      return { el: h('section', { class: 'view' }, emptyState('Link de acceso no válido', 'Pide a quien organiza que te lo vuelva a mandar.', h('a', { class: 'btn btn--primary', href: '#/', text: 'Ir al inicio' }))), title: 'Acceso · Tanda Clara' };
+    }
+    const same = prev && prev.memberId === mid;
+    setMe(tid, Object.assign(same ? {} : { name: '', clabeLast4: '', isOrganizer: false, tandaName: '' },
+      { memberId: mid, token: tok, slot, tokenExpiresAt: exp, tokenRefreshAfter: exp ? exp - 15 * 86400 : null, joinedAt: Date.now() }));
+    setTimeout(() => { location.replace(`#/t/${encodeURIComponent(tid)}`); toast('Listo: recuperaste tu acceso a la tanda.', 'ok'); }, 0);
+    return { el: h('section', { class: 'view' }, h('p', { class: 'muted', text: 'Recuperando tu acceso…' })), title: 'Acceso · Tanda Clara' };
+  }
+
   function NotFoundView() {
     return { el: h('section', { class: 'view' }, emptyState('Esta página no existe', 'Revisa el link o vuelve al inicio.', h('a', { class: 'btn btn--primary', href: '#/', text: 'Ir al inicio' }))), title: 'No encontrada · Tanda Clara' };
   }
@@ -1411,6 +1452,7 @@
     else if (parts[0] === 't' && validId(parts[1])) {
       if (parts.length === 2) view = LedgerView(parts[1]);
       else if (parts[2] === 'unirme' && parts.length === 3) view = JoinView(parts[1], q);
+      else if (parts[2] === 'acceso' && parts.length === 3) view = AccessView(parts[1], q);
       else if (parts[2] === 'pagar' && /^\d{1,2}$/.test(parts[3] || '') && parts.length === 4) view = PayView(parts[1], Number(parts[3]));
     }
     if (!view) view = NotFoundView();

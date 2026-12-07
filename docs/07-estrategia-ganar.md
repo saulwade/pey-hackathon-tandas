@@ -3,7 +3,7 @@
 ## Puntaje objetivo (cómo sumar en cada criterio)
 - **CoDi/Pey 30%**: muestra QR **con `bankAccountId`** (liquidación directa), push de recordatorio, webhook firmado verificado, confirmación vía GET, conciliación. Dilo en el video con una captura de la clave de rastreo.
 - **Impacto 25%**: dato ENIF + fraudes de tandas + "sin custodia". Cita fuentes (doc 04).
-- **Ejecución 15%**: demo público estable, tests (`426 passed`), instrucciones de prueba reproducibles, CDK desplegable.
+- **Ejecución 15%**: demo público estable, tests (`435 passed`), instrucciones de prueba reproducibles, CDK desplegable.
 - **UX 15%**: un solo flujo: abrir link → ver libro → "Pagar mi cuota" → QR → se pone verde sola.
 - **Originalidad 15%**: tanda sin custodia con libro público.
 
@@ -23,7 +23,7 @@
 "Todo el código del repositorio se escribió durante el evento (14 nov–12 dic 2026) por [equipo], con asistencia de IA (Claude). Librerías: boto3, aws-cdk-lib (infra), pytest/moto/standardwebhooks (tests). Sin componentes previos propietarios." **Ajusta a la verdad.**
 
 ## Instrucciones de prueba (≤1000 palabras) — estructura
-1. URL del demo. 2. Tanda de ejemplo precargada (ID). 3. Cómo generar un QR de $1 y pagarlo (o usar el video). 4. Qué debe verse. 5. Cómo correr tests (`pytest`, 426 pasan). 6. Limitaciones conocidas.
+1. URL del demo. 2. Tanda de ejemplo precargada (ID). 3. Cómo generar un QR de $1 y pagarlo (o usar el video). 4. Qué debe verse. 5. Cómo correr tests (`pytest`, 435 pasan). 6. Limitaciones conocidas.
 
 ## Errores que te pueden costar el premio
 - Demo caído o sin HTTPS. - Video sin cobro real. - Afirmar "no hay competencia". - Datos sin fuente. - No declarar lo que no probaste. - Subir llaves a git.

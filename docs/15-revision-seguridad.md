@@ -16,15 +16,34 @@ Antes de los arreglos fallaban 18; después pasan todas.
 | G-4 | Media | Sin `PEY_API_KEY` (`pey=None`) el webhook de tanda acreditaba sin confirmar con la API | `tanda_core/service.py:476-480` | Corregido |
 | G-5 | Baja | Reintentos del mismo webhook con monto distinto duplicaban el evento público `payment_mismatch` | `tanda_core/service.py:466` | Corregido |
 | G-6 | Baja | `_path_id` no rechazaba `.`/`..` (`quote()` no codifica puntos) → `/transaction/..` | `tanda_core/pey_client.py:151` | Corregido |
-| G-7 | Media | Token de miembro vence a los 90 días y no hay recuperación: una tanda mensual de 4+ meses deja fuera a quien no abra la app entre el día 75 y el 90 | `tanda_core/security.py:19` | Pendiente (humano: OTP/recuperación por el organizador) |
-| G-8 | Media | Sin WAF ni límite por IP en GET públicos; el throttle de API Gateway (20 rps/40 ráfaga) es **compartido**: un solo cliente puede agotar el API para todos | `infra/tanda_stack.py:131` | Pendiente (WAF rate-based o usage plan) |
+| G-7 | Media | Token de miembro vence a los 90 días y no hay recuperación: una tanda mensual de 4+ meses deja fuera a quien no abra la app entre el día 75 y el 90 | `tanda_core/service.py` (`member_token_ttl`, `recover_member_access`), `handlers/api.py` (`/slots/{n}/recover`), `web/app.js` (`AccessView`) | Corregido (7 dic) |
+| G-8 | Media | Sin WAF ni límite por IP en GET públicos; el throttle de API Gateway (20 rps/40 ráfaga) es **compartido**: un solo cliente puede agotar el API para todos | `infra/tanda_stack.py` (`ApiWaf`) | Corregido (7 dic): WAF con límite por IP |
 | G-9 | Baja | Quien tenga el enlace puede ocupar lugares (límite 40/10 min por tanda); no hay expulsar integrante. El organizador es el primer miembro que se une | `tanda_core/service.py:223`, `handlers/api.py` (`join_tanda`) | Aceptado para el demo (documentar) |
 | G-10 | Baja | El receptor puede `dispute` una ronda `collecting` y la congela sin flujo de resolución | `tanda_core/service.py:564` | Aceptado (producto) |
 | G-11 | Baja | `double_payment` y `mismatch` se registran con solo el webhook firmado (sin `GET /transaction`); no acreditan dinero, solo eventos | `tanda_core/service.py:429,467` | Aceptado |
 | G-12 | Baja | Token de tienda = HMAC estático sin expiración ni rotación individual (rotar = cambiar `APP_SECRET` e invalidar todo) | `orders_core/service.py:55` | Aceptado (documentado en docs/06) |
-| G-13 | Baja | CSP solo por `<meta>`; `connect-src 'self' https:` es amplio; CloudFront usa `SECURITY_HEADERS` (sin CSP) | `code/web/index.html:10`, `infra/tanda_stack.py:200` | Aceptado (mejora: CSP en ResponseHeadersPolicy con el dominio del API) |
-| G-14 | Info | CI usa `shivammathur/setup-php@v2` por etiqueta (no por SHA) | `.github/workflows/ci.yml:77` | Pendiente (fijar SHA) |
-| G-15 | Info | Historial git: autor con correo personal en los metadatos de commit (no es secreto, pero será público si el repo lo es) | `git log` | Aceptado / decisión de Saul |
+| G-13 | Baja | CSP solo por `<meta>`; `connect-src 'self' https:` es amplio; CloudFront usa `SECURITY_HEADERS` (sin CSP) | `code/web/index.html:10`, `infra/tanda_stack.py:200` | Corregido (7 dic): CSP como cabecera en CloudFront |
+| G-14 | Info | CI usa `shivammathur/setup-php@v2` por etiqueta (no por SHA) | `.github/workflows/ci.yml` | Corregido (todas las actions por SHA, Node 24) |
+| G-15 | Info | Historial git: autor con correo personal en los metadatos de commit (no es secreto, pero será público si el repo lo es) | `git log` | Mitigado: commits nuevos con correo `noreply` de GitHub; el historial viejo no se reescribió |
+
+### Cierre de pendientes (7 dic 2026)
+
+**G-7.** La vigencia del token ya no es fija: `member_token_ttl` = toda la tanda + 30 días (mínimo 90, tope 420; una
+mensual de 12 da 402 días). Y si alguien pierde el acceso (cambió de cel, borró datos), quien organiza toca
+"Reenviar acceso" en Integrantes: `POST /tandas/{id}/slots/{n}/recover` (solo organizador, 20/h por tanda) sube la
+generación de ese integrante (el token viejo muere) y devuelve uno nuevo. El front arma un link
+`#/t/<id>/acceso?m=&k=&s=&e=` (el token va en el `#`, no viaja al servidor), lo guarda y lo borra de la URL con
+`location.replace`. Si quien organiza abre por error el link en su propio cel, no pierde su acceso. Tests:
+`test_b_security.py` (3 nuevos) + paso nuevo en el e2e de Playwright (móvil y escritorio).
+
+**G-8.** WAFv2 regional asociado al stage: regla rate-based por IP (1000 peticiones / 5 min, bloquea), excluye
+`/webhooks/pey` (lo protege la firma y Pey reintenta). Generoso a propósito por el CGNAT de los operadores móviles.
+`-c waf=false` lo omite; `-c waf_ip_limit=N` lo ajusta. Costo ~US$6/mes (ver docs/06 §8). Tests de síntesis.
+
+**G-13.** Con `web=true`, CloudFront usa una `ResponseHeadersPolicy` propia: CSP con `connect-src 'self'
+https://<api-id>.execute-api.<región>.amazonaws.com` (ya no "cualquier https"), `frame-ancestors 'none'`,
+`upgrade-insecure-requests`, HSTS 1 año, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`. El
+`<meta>` de `index.html` se queda para desarrollo local; el navegador aplica ambas políticas (la intersección).
 
 ### Detalle de los corregidos
 

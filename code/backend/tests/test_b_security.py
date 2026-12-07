@@ -154,3 +154,45 @@ def test_list_tandas_uses_gsi_and_tracks_status(env, fake):
     if hasattr(svc.repo, "t"):  # DynamoRepo: el ítem META lleva las llaves del GSI actualizadas
         item = svc.repo.t.get_item(Key={"pk": f"TANDA#{tid}", "sk": "META"})["Item"]
         assert item["gsi1pk"] == "TANDA_STATUS#active" and item["gsi1sk"].endswith(f"#{tid}")
+
+
+# ------------------------------------------------------------ G-7: vigencia y recuperación de acceso
+def test_token_ttl_cubre_toda_la_tanda():
+    from tanda_core.service import member_token_ttl
+    assert member_token_ttl("weekly", 3) == security.TOKEN_TTL_SECONDS          # piso de 90 días
+    assert member_token_ttl("monthly", 6) == (6 * 31 + 30) * 86400              # 216 días > 90
+    assert member_token_ttl("monthly", 40) == security.TOKEN_MAX_TTL_SECONDS    # tope
+
+
+def test_tanda_mensual_larga_emite_token_largo(env):
+    tid = call("POST", "/tandas", {"name": "Tanda Larga", "contributionMxn": 100, "frequency": "monthly",
+                                   "maxMembers": 10, "mode": "collector"})[1]["id"]
+    tok = call("POST", f"/tandas/{tid}/members", {"name": "Ana Uno", "phone": "5500000001", "consent": True})[1]
+    assert tok["memberTokenExpiresAt"] == T0 + (10 * 31 + 30) * 86400
+
+
+def test_organizador_recupera_acceso_de_integrante(env):
+    svc, clock = env
+    tid, toks = setup_tanda()
+    org, ana, beto = toks
+    url = f"/tandas/{tid}/slots/{ana['slot']}/recover"
+    # sin auth, con token ajeno o por alguien que no organiza: no
+    assert call("POST", url, None, {})[0] == 401
+    status, body, _ = call("POST", url, None, hdr(beto))
+    assert status == 403 and body["error"] == "not_organizer"
+    # integrante inexistente
+    assert call("POST", f"/tandas/{tid}/slots/99/recover", None, hdr(org))[0] == 404
+    # el organizador reemite: el token viejo de Ana deja de servir y el nuevo sí
+    status, new, _ = call("POST", url, None, hdr(org))
+    assert status == 200 and new["memberId"] == ana["memberId"] and new["memberToken"] != ana["memberToken"]
+    rot_old = f"/tandas/{tid}/members/{ana['memberId']}/token"
+    assert call("POST", rot_old, None, hdr(ana))[0] == 401
+    assert call("POST", rot_old, None, {"x-member-id": ana["memberId"], "x-member-token": new["memberToken"]})[0] == 200
+
+
+def test_recover_tiene_limite_por_tanda(env):
+    tid, toks = setup_tanda()
+    org, ana = toks[0], toks[1]
+    url = f"/tandas/{tid}/slots/{ana['slot']}/recover"
+    codes = [call("POST", url, None, hdr(org))[0] for _ in range(security.LIMITS["recover_member"].max_hits + 1)]
+    assert codes[-1] == 429 and set(codes[:-1]) == {200}

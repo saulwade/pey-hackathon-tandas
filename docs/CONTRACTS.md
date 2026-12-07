@@ -111,3 +111,9 @@ B lo escribe/consulta en `DynamoRepo` y crea el índice en la tabla de moto (con
 - **Secretos fail-closed** en el cargador (`handlers/wiring.get_secrets`): `APP_SECRET` < 24 caracteres o marcador → `""`; `PEY_WEBHOOK_SECRET` sin `whsec_` o con llave < 16 bytes → `""` (todos los webhooks → 401); `PEY_API_KEY` marcador → `""`. Se loguea `secret_not_configured` (solo el nombre).
 - **Ruteo del webhook**: se decide por `metadata.externalMetadata.orderId` del JSON (y sin `tandaId`), ya no por buscar `orderId` en el cuerpo crudo. Mismo contrato documentado arriba, implementación corregida.
 - **Confirmación de pago**: si `GET /transaction/{id}` trae nuestra metadata (`metadata.externalMetadata`), debe coincidir con la cuota/orden del webhook; si no → `not_confirmed`. Sin cliente Pey (`PEY_API_KEY` vacío) un webhook de tanda ya **no** acredita (`not_confirmed`), igual que órdenes.
+
+### Cambios del 7 dic (cierre de G-7/G-8/G-13)
+- **Nuevo** `POST /tandas/{id}/slots/{n}/recover` (auth `X-Member-Id`/`X-Member-Token` de **quien organiza**) → 200 `{memberId, slot, memberToken, memberTokenExpiresAt}`; 401 sin auth, 403 `not_organizer`, 404 `not_found` (lugar vacío), 429 (20/h por tanda). Sube `token_gen` del integrante: su token anterior deja de servir. Va por lugar porque el `memberId` no es público.
+- `memberTokenExpiresAt` ya no es siempre +90 días: `TandaService.member_token_ttl(frequency, max_members)` = periodo × integrantes + 30 días, entre 90 y 420 días. El front sigue tratando el token como opaco.
+- Front: ruta `#/t/<id>/acceso?m=&k=&s=&e=` guarda el acceso reemitido y se reemplaza en el historial.
+- CDK: `-c waf=false` / `-c waf_ip_limit=N`; con `web=true` la CSP va como cabecera de CloudFront (`WebHeaders`).

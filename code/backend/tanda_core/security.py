@@ -16,7 +16,8 @@ from dataclasses import dataclass
 from typing import Optional
 
 TOKEN_VERSION = "v1"
-TOKEN_TTL_SECONDS = 90 * 86400      # 90 días; el front debe rotar antes (ver CONTRACTS "Cambios de B")
+TOKEN_TTL_SECONDS = 90 * 86400      # mínimo; el servicio lo escala a la duración de la tanda (G-7)
+TOKEN_MAX_TTL_SECONDS = 420 * 86400  # tope: tanda mensual de 12 + margen
 TOKEN_REFRESH_HINT_SECONDS = 15 * 86400
 
 # Marcadores públicos (CDK, .env.example, docs): si APP_SECRET es uno de estos, cualquiera que lea el repo podría
@@ -86,6 +87,7 @@ LIMITS = {
     "auth_fail_member": Limit(10, 600),
     "charge_member": Limit(6, 600),
     "rotate_member": Limit(5, 3600),
+    "recover_member": Limit(20, 3600),
 }
 
 

@@ -325,6 +325,8 @@ fieldset > legend { padding: 0; margin-bottom: 8px; }
 .item__name small { font-weight: 700; color: var(--brand-2); font-size: .78rem; }
 .item__sub { font-size: .82rem; color: var(--ink-2); overflow-wrap: anywhere; }
 .item__sub .line, .feed .line { display: block; }
+.linkbtn { background: none; border: 0; padding: 10px 0 2px; min-height: 44px; font: inherit; font-size: .85rem; font-weight: 600; color: var(--brand); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.linkbtn:disabled { opacity: .5; cursor: progress; }
 .trk { font-family: var(--mono); font-size: .78rem; overflow-wrap: anywhere; color: var(--ink-2); background: var(--bg); padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); }
 .item--flash { animation: flash 1.8s ease; }
 @keyframes flash { 0% { background: #B9EBD6; } 100% { background: transparent; } }

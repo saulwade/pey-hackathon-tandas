@@ -29,7 +29,8 @@ from .models import (
     TANDA_ACTIVE, TANDA_COMPLETED, TANDA_OPEN, Contribution, Event, Member, Round, Tanda, to_cents, to_pesos,
 )
 from .pey_client import PeyClient, PeyError, PeyUnknownOutcome
-from .security import TOKEN_REFRESH_HINT_SECONDS, check_member_token, make_member_token
+from .security import (TOKEN_MAX_TTL_SECONDS, TOKEN_REFRESH_HINT_SECONDS, TOKEN_TTL_SECONDS, check_member_token,
+                       make_member_token)
 
 MX_TZ = timezone(timedelta(hours=-6))  # México no usa horario de verano desde 2022
 MIN_MEMBERS = v.MIN_MEMBERS
@@ -109,6 +110,18 @@ def due_date_for(start: date, frequency: str, index: int) -> date:
     if frequency == "monthly":
         return add_months(start, index)
     raise TandaError("bad_frequency")
+
+
+_PERIOD_DAYS = {"weekly": 7, "biweekly": 14, "monthly": 31}
+
+
+def member_token_ttl(frequency: str, max_members: int) -> int:
+    """Vigencia del token: toda la tanda + 30 días de margen, entre 90 y 420 días (hallazgo G-7).
+
+    Antes era fijo a 90 días: en una tanda mensual de 4+ meses, quien no abría la app perdía el acceso.
+    """
+    days = _PERIOD_DAYS.get(frequency, 31) * max(1, int(max_members or 1)) + 30
+    return max(TOKEN_TTL_SECONDS, min(TOKEN_MAX_TTL_SECONDS, days * 86400))
 
 
 def _mask_name(name: str) -> str:
@@ -291,7 +304,9 @@ class TandaService:
         m = self.repo.get_member(tanda_id, member_id)
         if not m:
             raise TandaError("unauthorized", http_status=401)
-        tok, exp = make_member_token(app_secret, tanda_id, member_id, now=self._now(), gen=m.token_gen)
+        t = self.repo.get_tanda(tanda_id)
+        ttl = member_token_ttl(t.frequency, t.max_members) if t else TOKEN_TTL_SECONDS
+        tok, exp = make_member_token(app_secret, tanda_id, member_id, now=self._now(), gen=m.token_gen, ttl=ttl)
         return {"memberToken": tok, "memberTokenExpiresAt": exp}
 
     def authenticate_member(self, tanda_id: str, member_id: str, token: str, app_secret: str) -> Member:
@@ -317,6 +332,26 @@ class TandaService:
         log("member_token_rotated", tanda=tanda_id, slot=m.slot)
         out = self.issue_member_token(tanda_id, member_id, app_secret)
         out["refreshAfter"] = out["memberTokenExpiresAt"] - TOKEN_REFRESH_HINT_SECONDS
+        return out
+
+    def recover_member_access(self, tanda_id: str, organizer_id: str, slot: int, app_secret: str) -> dict:
+        """Quien organiza reemite el acceso de un integrante que lo perdió (cambió de cel, borró datos, venció).
+
+        Se identifica por lugar (`slot`), que es lo único que la vista pública muestra; el memberId no es público.
+        Invalida el token anterior de ese integrante (sube su generación). Hallazgo G-7. La autenticación del
+        organizador la hace el handler; aquí se vuelve a verificar que `organizer_id` sea quien organiza.
+        """
+        t = self._tanda(tanda_id)
+        if organizer_id != t.organizer_member_id:
+            raise TandaError("not_organizer", "Solo quien organiza puede reenviar accesos", http_status=403)
+        m = next((x for x in self.repo.list_members(tanda_id) if x.slot == slot), None)
+        if not m:
+            raise TandaError("not_found", "Integrante no encontrado", http_status=404)
+        m.token_gen += 1
+        self.repo.put_member(m)
+        log("member_access_recovered", tanda=tanda_id, slot=m.slot)
+        out = self.issue_member_token(tanda_id, m.id, app_secret)
+        out.update({"memberId": m.id, "slot": m.slot})
         return out
 
     # ----------------------------------------------------------------- cobros

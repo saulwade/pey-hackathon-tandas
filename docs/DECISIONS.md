@@ -11,3 +11,8 @@
 | 2026-12-06 | Token de miembro pasa a `v1.<exp>.<gen>.<hmac>` (90 días, rotable); el formato viejo deja de aceptarse. | Expiración y revocación sin sesiones; el front trata el token como opaco. |
 | 2026-12-06 | Errores de negocio de estado → 409, rechazos de Pey → 422, Pey caído → 503, no-organizador/no-receptor → 403. | Semántica HTTP clara para el front y el plugin. |
 | 2026-12-06 | `legacy_scan` por defecto `false`: ninguna Lambda tiene `dynamodb:Scan`. | B migró `list_tandas` a Query sobre GSI1. |
+| 2026-12-07 | Vigencia del token = toda la tanda + 30 días (90–420) y "Reenviar acceso" del organizador por lugar (G-7). Se descartó OTP por SMS. | SMS requiere proveedor y costo; quien organiza ya conoce a todos y comparte por WhatsApp. |
+| 2026-12-07 | WAF regional con límite por IP 1000/5 min, activado por defecto, sin aplicar al webhook (G-8). | El throttle del stage es global; ~US$6/mes es aceptable para la demo; generoso por CGNAT. |
+| 2026-12-07 | CSP como cabecera en CloudFront con el dominio exacto del API (G-13); `<meta>` solo para local. | La cabecera es la fuente fuerte y conoce el dominio real al desplegar. |
+| 2026-12-07 | Actions de CI actualizadas a versiones Node 24 (por SHA) y Node 22 para `cdk`. | Avisos de deprecación de Node 20. |
+| 2026-12-07 | Commits nuevos con correo `noreply` de GitHub (config local). Sin reescribir historial. | Privacidad sin `push --force` en un repo ya público. |

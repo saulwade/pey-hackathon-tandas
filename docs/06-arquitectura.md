@@ -136,7 +136,8 @@ Datos faltantes = OK (no hay tráfico, no hay alarma). Con `alarm_email` llegan 
 | Secrets Manager (1 secreto) | ~US$0.40 |
 | CloudWatch: 9 alarmas + métricas detalladas del webhook + logs | ~US$1–3 |
 | S3 + CloudFront (WEB=true) | centavos (capa gratuita de CloudFront) |
-| **Total** | **~US$2–5/mes** con tráfico de hackatón |
+| WAF (límite por IP, G-8; `-c waf=false` lo quita) | ~US$6 (5 por Web ACL + 1 por regla + US$0.60 por millón) |
+| **Total** | **~US$8–11/mes** con tráfico de hackatón (~US$2–5 sin WAF) |
 Sin verificar contra la calculadora de AWS; precios sujetos a cambio. Pon una alerta de presupuesto en Billing si la cuenta es personal.
 
 ### 9. Checklist del día de la demo
