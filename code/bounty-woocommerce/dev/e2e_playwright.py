@@ -43,9 +43,22 @@ def sim(method, path):
         return json.loads(r.read())
 
 
+def wc_php(code: str) -> str:
+    return wp_cli("eval", code)
+
+
+def order_status(wc_id: int) -> str:
+    return wc_php(f"echo wc_get_order({int(wc_id)})->get_status();")
+
+
+def order_notes(wc_id: int) -> str:
+    return wc_php(f"foreach (wc_get_order_notes(['order_id' => {int(wc_id)}]) as $n) echo $n->content, PHP_EOL;")
+
+
 def backend_order_for(wc_id: int) -> dict:
-    orders = [o for o in sim("GET", "/dev/orders") if o["reference"].startswith(f"WC-{wc_id}-")]
-    return sorted(orders, key=lambda o: o["created_at"])[-1]
+    """La orden del backend que el pedido de WooCommerce tiene guardada (meta, vía API de WC_Order / HPOS)."""
+    oid = wc_php(f"echo wc_get_order({int(wc_id)})->get_meta('_pey_codi_order_id');")
+    return next(o for o in sim("GET", "/dev/orders") if o["id"] == oid)
 
 
 def shot(page, name):
@@ -64,6 +77,9 @@ def place_classic_order(page, email="cliente@example.test") -> int:
                      ("#billing_phone", "5500000000")):
         if page.locator(sel).count() and page.locator(sel).is_visible():
             page.fill(sel, val)
+    if page.locator("select#billing_state").count():
+        vals = page.eval_on_selector_all("select#billing_state option", "els => els.map(e => e.value).filter(Boolean)")
+        page.select_option("select#billing_state", "CX" if "CX" in vals else vals[0])
     page.wait_for_selector("#payment_method_pey_codi", state="attached", timeout=20000)
     page.wait_for_timeout(1500)  # WooCommerce refresca el formulario (update_order_review)
     page.check("#payment_method_pey_codi", force=True)
@@ -94,16 +110,19 @@ def main():
         adm.wait_for_load_state("networkidle")
         adm.goto(f"{WP}/wp-admin/admin.php?page=wc-settings&tab=checkout&section=pey_codi")
         adm.wait_for_selector("#woocommerce_pey_codi_store_token")
+        adm.wait_for_timeout(1500)
         token = json.loads(wp_cli("option", "get", "woocommerce_pey_codi_settings", "--format=json"))["store_token"]
         check(token not in adm.content(), "el token de tienda NO aparece en el HTML de ajustes")
         shot(adm, "00-ajustes-pasarela.png")
         # guardar con el campo de token vacío conserva el token
+        adm.fill("#woocommerce_pey_codi_description", "Escanea el código QR con la app de tu banco (CoDi).")
         adm.click("button[name='save']")
         adm.wait_for_load_state("networkidle")
         token2 = json.loads(wp_cli("option", "get", "woocommerce_pey_codi_settings", "--format=json"))["store_token"]
         check(token2 == token, "guardar ajustes con token vacío conserva el token")
         # URL http no local es rechazada
         adm.fill("#woocommerce_pey_codi_api_base", "http://evil.example.com")
+        adm.dispatch_event("#woocommerce_pey_codi_api_base", "change")
         adm.click("button[name='save']")
         adm.wait_for_load_state("networkidle")
         api = json.loads(wp_cli("option", "get", "woocommerce_pey_codi_settings", "--format=json"))["api_base"]
@@ -133,8 +152,7 @@ def main():
         # pago con monto distinto: no se acredita
         sim("POST", f"/dev/pay/{bo['id']}?amount=1.00")
         time.sleep(6)
-        st = wp_cli("wc", "shop_order", "get", str(oid), "--user=admin", "--field=status") or \
-            wp_cli("post", "get", str(oid), "--field=post_status")
+        st = order_status(oid)
         check("pending" in st, f"pago por monto distinto NO completa el pedido (estado: {st})")
 
         # pago correcto
@@ -142,13 +160,13 @@ def main():
         page.wait_for_url(re.compile(r".*order-received.*"), timeout=30000)
         page.wait_for_load_state("networkidle")
         shot(page, "03-pedido-recibido.png")
-        st = wp_cli("wc", "shop_order", "get", str(oid), "--user=admin", "--field=status")
+        st = order_status(oid)
         check(st in ("processing", "completed"), f"pedido {oid} pasó a {st} por el sondeo")
-        notes = wp_cli("wc", "shop_order_note", "list", str(oid), "--user=admin", "--field=note")
+        notes = order_notes(oid)
         check(notes.count("confirmado por el backend") == 1, "una sola nota de pago (idempotencia)")
         # sondeos repetidos no vuelven a completar
         r = ajax_status(page, oid, cfg["key"], cfg["nonce"])
-        notes2 = wp_cli("wc", "shop_order_note", "list", str(oid), "--user=admin", "--field=note")
+        notes2 = order_notes(oid)
         check('"paid"' in r["body"] and notes2 == notes, "sondeo posterior: sigue pagado, sin notas nuevas")
 
         # ---------- 3) QR vencido -> generar nuevo -> pago tardío del QR viejo
@@ -182,6 +200,10 @@ def main():
                              ("#billing-address_1", "Calle 2"), ("#billing-city", "CDMX"), ("#billing-postcode", "06000")):
                 if page3.locator(sel).count():
                     page3.fill(sel, val)
+            st_sel = "select#billing-state"
+            if page3.locator(st_sel).count():
+                vals = page3.eval_on_selector_all("select#billing-state option", "els => els.map(e => e.value).filter(Boolean)")
+                page3.select_option(st_sel, "CX" if "CX" in vals else vals[0])
             page3.click("text=Pagar con CoDi")
             shot(page3, "06-checkout-bloques.png")
             page3.click(".wc-block-components-checkout-place-order-button")
@@ -189,10 +211,19 @@ def main():
             page3.wait_for_selector("#pey-codi-qr")
             shot(page3, "07-bloques-order-pay-qr.png")
             check(True, "checkout de bloques: CoDi aparece y lleva al QR")
+            oid3 = int(re.search(r"order-pay/(\d+)", page3.url).group(1))
+            sim("POST", f"/dev/pay/{backend_order_for(oid3)['id']}?late=1")  # pago real, fuera de vigencia
+            page3.wait_for_url(re.compile(r".*order-received.*"), timeout=30000)
+            check("después de la vigencia" in order_notes(oid3) and order_status(oid3) == "processing",
+                  "pago tardío confirmado (paid_late): pedido completado con nota para revisión")
         except Exception as exc:  # noqa: BLE001
             shot(page3, "06-checkout-bloques-error.png")
             check(False, f"checkout de bloques: {type(exc).__name__}: {str(exc)[:200]}")
 
+        # ---------- 5) Vista del pedido en el admin (HPOS) con las notas
+        adm.goto(f"{WP}/wp-admin/admin.php?page=wc-orders&action=edit&id={oid}")
+        adm.wait_for_load_state("networkidle")
+        shot(adm, "08-admin-pedido-notas.png")
         browser.close()
     fails = [n for ok, n in results if not ok]
     print(f"\n{len(results) - len(fails)}/{len(results)} verificaciones pasan")

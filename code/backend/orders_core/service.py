@@ -28,6 +28,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Callable, Optional
 
 from tanda_core import webhooks
+from tanda_core.logs import log
 from tanda_core.models import to_pesos
 from tanda_core.pey_client import PeyClient, PeyError, PeyUnknownOutcome
 
@@ -174,7 +175,7 @@ class OrdersService:
         if not self.store.put_unique(*rk, "order_ref", lock):
             prev = self.store.get(*rk) or {}
             existing = self.store.get(*self._key(prev.get("order_id", ""))) if prev.get("order_id") else None
-            if existing is None:
+            if existing is None:  # candado liberado (fallo de Pey) o abandonado (>60 s): se puede tomar
                 if prev.get("state") == "creating" and self._now() - int(prev.get("at", 0)) < 60:
                     raise OrderError("order_in_progress")
             else:
@@ -195,12 +196,12 @@ class OrdersService:
                                       metadata={"orderId": oid, "storeId": store_id, "reference": reference})
         except PeyError as exc:
             # Sin QR entregado nadie puede pagarlo: liberar el candado para permitir un intento nuevo (otro QR).
-            self.store.delete(*rk)
+            self.store.release(*rk, "order_ref", oid)
             code = "pey_unknown_outcome" if isinstance(exc, PeyUnknownOutcome) else "pey_charge_failed"
             raise OrderError(code, exc.type) from exc
         qr = pey_fields.qr_created(resp)
         if not qr["id"] or not qr["qr_string"]:
-            self.store.delete(*rk)
+            self.store.release(*rk, "order_ref", oid)
             raise OrderError("pey_charge_failed", "respuesta sin QR")
         now = self._now()
         o = {"id": oid, "store_id": store_id, "reference": reference, "amount_cents": cents, "currency": "MXN",
@@ -314,6 +315,7 @@ class OrdersService:
             o.setdefault("anomalies", []).append({"kind": kind, "txId": tx_id, "amountCents": tx["amount_cents"],
                                                   "paidAt": paid_at})
             self._save(o)
+            log("order_anomaly", level="warning", orderId=oid, kind=kind, amountCents=tx["amount_cents"])
             return {"status": "extra_payment" if kind == "extra_payment" else "mismatch", "orderId": oid}
         if not self.repo.claim_transaction(tx_id, f"order/{oid}") and self.repo.get_tx_key(tx_id) != f"order/{oid}":
             return {"status": "duplicate_other"}
@@ -321,4 +323,5 @@ class OrdersService:
         o.update(status="paid_late" if late else "paid", paid_at=paid_at, tx_id=tx_id,
                  tracking_key=tx["tracking_key"] or ev.get("tracking_key"))
         self._save(o)
+        log("order_paid", orderId=oid, status=o["status"], amountCents=o["amount_cents"])
         return {"status": o["status"], "orderId": oid}

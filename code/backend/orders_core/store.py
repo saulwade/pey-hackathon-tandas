@@ -5,9 +5,9 @@
   STORE#<storeId>              ORDER#<ts:012d>#<oid>  índice por tienda (resumen; se actualiza en cada transición)
   STOREREF#<storeId>#<ref>     META                   candado de idempotencia (store, reference) -> orderId
 
-El repo de `tanda_core` (agente B) solo expone put_doc/get_doc; este adaptador usa además operaciones
-condicionales y Query por prefijo. Si el repo trae métodos oficiales (`put_doc_unique`, `delete_doc`,
-`query_docs`) se usan; si no, se habla directo con InMemoryRepo.docs o con la tabla boto3 de DynamoRepo.
+El repo de `tanda_core` (agente B) solo expone put_doc/get_doc; este adaptador usa además PutItem condicional
+y Query por rango (sin Scan ni DeleteItem: el IAM de las Lambdas solo permite Get/BatchGet/Query/
+ConditionCheck/Put/UpdateItem). Habla directo con InMemoryRepo.docs o con la tabla boto3 de DynamoRepo.
 """
 from __future__ import annotations
 
@@ -66,13 +66,10 @@ class OrdersStore:
         self._mem[(pk, sk)] = dict(item)
         return True
 
-    def delete(self, pk: str, sk: str) -> None:
-        if hasattr(self.repo, "delete_doc"):
-            self.repo.delete_doc(pk, sk)
-        elif self._table is not None:
-            self._table.delete_item(Key={"pk": pk, "sk": sk})
-        else:
-            self._mem.pop((pk, sk), None)
+    def release(self, pk: str, sk: str, kind: str, owner) -> None:
+        """Libera un candado SIN DeleteItem (el IAM de las Lambdas no lo permite): lo marca `released`,
+        solo si sigue siendo nuestro."""
+        self.replace_if(pk, sk, kind, {"order_id": owner, "state": "released"}, "order_id", owner)
 
     # -------------------------------------------------------- índice tienda
     def query_store(self, store_id: str, *, ts_from: int, ts_to: int, limit: int, cursor: Optional[str],

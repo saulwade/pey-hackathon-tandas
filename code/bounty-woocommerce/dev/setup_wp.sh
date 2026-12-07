@@ -15,7 +15,7 @@ TOKEN=$(APP_SECRET="$APP_SECRET" python3 ../../backend/scripts/make_store_token.
 
 docker compose up -d db wordpress
 wp() { docker compose run --rm -T cli wp "$@"; }
-for i in $(seq 1 60); do wp core version >/dev/null 2>&1 && break; sleep 2; done
+for _ in $(seq 1 60); do wp core version >/dev/null 2>&1 && break; sleep 2; done
 
 if ! wp core is-installed >/dev/null 2>&1; then
   wp core install --url=http://localhost:8889 --title="Tienda Demo CoDi" --admin_user=admin \
@@ -41,6 +41,7 @@ import json,sys; print(json.dumps({"enabled":"yes","title":"Pagar con CoDi","des
 "api_base":sys.argv[1],"store_id":sys.argv[2],"store_token":sys.argv[3],"dev_mode":"yes"}))' "$API_URL" "$STORE_ID" "$TOKEN")" --format=json
 # Producto de prueba
 if [ -z "$(wp post list --post_type=product --name=taza-codi --field=ID)" ]; then
+  # shellcheck disable=SC2016  # es PHP, no shell
   wp eval '$p = new WC_Product_Simple(); $p->set_name("Taza CoDi"); $p->set_slug("taza-codi"); $p->set_regular_price("149.50"); $p->set_virtual(true); $p->set_status("publish"); echo $p->save(), PHP_EOL;'
 fi
 # Página de checkout clásica (shortcode) además de la de bloques

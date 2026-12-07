@@ -298,3 +298,27 @@ def test_unconfirmed_mismatch_not_recorded(svc, fake):
 def test_service_default_retries_are_small(repo, fake):
     s = OrdersService(repo, fake, sleep=lambda _: None)
     assert s.get_attempts == 2
+
+
+def test_dynamo_uses_only_allowed_operations(svc, fake, clock):
+    """IAM de las Lambdas: sin Scan, DeleteItem, BatchWrite ni TransactWrite."""
+    t = getattr(svc.repo, "t", None)
+    if t is None:
+        pytest.skip("solo aplica a DynamoRepo")
+    def forbidden(*a, **k):
+        raise AssertionError("operación no permitida por IAM")
+    for name in ("scan", "delete_item", "batch_writer"):
+        setattr(t, name, forbidden)
+    def boom(*a, **k):
+        raise PeyError(400, "BAD_REQUEST")
+    orig = fake.create_qr
+    fake.create_qr = boom
+    with pytest.raises(OrderError):
+        svc.create_order("tienda1", 10, "WC-IAM")  # libera candado sin DeleteItem
+    fake.create_qr = orig
+    o = svc.create_order("tienda1", 10, "WC-IAM")
+    svc.create_order("tienda1", 10, "WC-IAM")
+    clock[0] += ORDER_EXPIRATION_SECONDS * 2
+    svc.get_order("tienda1", o["orderId"])
+    svc.create_order("tienda1", 10, "WC-IAM")
+    assert svc.list_orders("tienda1", status="expired")["count"] == 1
