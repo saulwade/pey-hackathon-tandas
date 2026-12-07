@@ -60,3 +60,15 @@ Para el ítem META de una tanda: `gsi1pk = "TANDA_STATUS#<status>"`, `gsi1sk = "
 B lo escribe/consulta en `DynamoRepo` y crea el índice en la tabla de moto (conftest). D lo declara en CDK.
 
 ## Cambios de A / B / E (los agentes anexan aquí)
+
+### Cambios de A (contrato Pey verificado con openapi.json v2026-10-20)
+- **Firmas públicas sin cambios.** Agregados opcionales: `PeyClient(..., get_attempts=3)`, `update_payment_link(link_id, amount)` (`POST /payment-link/update`), `PeyClient.iter_pages(fetch, max_pages=50)`, propiedad `PeyError.retriable`, kwargs opcionales en `PeyUnknownOutcome(detail, *, status, type_, request_id, body)`.
+- **Comportamiento nuevo:** POST con 500/502/504 → `PeyUnknownOutcome` (antes `PeyError`; sigue siendo subclase de `PeyError`). Montos con >2 decimales, NaN, bool o str → `ValueError`. `expiration` debe ser `int`. `clientReferenceId` > 255 → `ValueError` (antes se truncaba). `nextToken` y los ids en ruta ahora se codifican en URL.
+- **Nombres reales de campos (los dicts son la respuesta cruda de Pey, sin normalizar):**
+  - `list_*_transactions` devuelve **`{"items": [...], "nextToken": str|null}`** — NO `transactions`. `service.py`/`orders_core` ya caen a `items` (`page.get("transactions", page.get("items", []))`), pero `tests/conftest.py::FakePey.list_qr_transactions` devuelve `{"transactions": ...}` (forma no real) → B debería cambiarlo a `{"items": ..., "nextToken": None}` y paginar con `nextToken`.
+  - Cada item y `GET /transaction/{id}` usan **`id`** (no `transactionId`), `status` `PENDING|PAID`, `amount` en pesos, `datePaid` unix. Los items del listado de QR pueden venir `PENDING` → `tanda_core/service.py::reconcile_round` usa `tx.get("status", "PAID")` (default PAID): mejor default `""` como hace orders_core.
+  - `create_qr` → `{id, qrString, qrImage}` (`qrImage` PNG base64 sin prefijo `data:`, o `null`). Sin cambios.
+  - `create_push` → `{transactionId, codiId}`. Sin cambios.
+  - `register_bank_account` → `{id, codiStatus}`; `get_bank_account` → `{id, ..., codiStatus, errorMessage?}`. Sin cambios.
+  - Webhook `bank.account.updated`: el id viene en **`bankAccountId`** (no `id`) y trae `codiStatus: "ACTIVE"`; solo se envía al activarse. El alias `bank_account.updated` en `service.py` no existe en la doc (inofensivo).
+  - Webhooks QR/PN: cuerpo plano `{type, amount, apiKeyId, bankAccountId?, codiQrId (solo QR), concept, datePaid, metadata{clabe, bankCode, accountType, description, trackingKey, externalMetadata}, numRef, transactionId}`. Coincide con lo que ya consume `service.py`/`orders_core`. `metadata.clabe` es la CLABE del **pagador**: no guardarla ni mostrarla.
