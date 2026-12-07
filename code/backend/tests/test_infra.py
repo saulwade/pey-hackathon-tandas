@@ -203,3 +203,62 @@ def test_cloudfront_csp_cabecera_con_dominio_del_api(tpl_full):
     assert "connect-src 'self' https:;" not in csp  # ya no "cualquier https"
     assert sec["FrameOptions"]["FrameOption"] == "DENY"
     assert sec["StrictTransportSecurity"]["AccessControlMaxAgeSec"] == 31536000
+
+
+# ------------------------------------------------- bounty Shopify (-c shopify=true)
+@pytest.fixture(scope="module")
+def tpl_shop(tmp_path_factory) -> Template:
+    return _synth(tmp_path_factory, "cdk-shopify", {"shopify": "true", "shopify_shop": "tienda-demo.myshopify.com"})
+
+
+def test_shopify_apagado_por_defecto(tpl):
+    fns = {r["Properties"]["Handler"] for r in _of_type(tpl, "AWS::Lambda::Function").values()}
+    assert "handlers.shopify_api.lambda_handler" not in fns
+    tpl.resource_count_is("AWS::SecretsManager::Secret", 1)
+    assert "shopify" not in {r["Properties"]["PathPart"] for r in _of_type(tpl, "AWS::ApiGateway::Resource").values()}
+    hook = next(r for r in _of_type(tpl, "AWS::Lambda::Function").values()
+                if r["Properties"]["Handler"] == "handlers.webhook.lambda_handler")
+    assert "SHOPIFY_SHOP" not in hook["Properties"]["Environment"]["Variables"]
+
+
+def test_shopify_lambda_rutas_y_secreto_separado(tpl_shop):
+    fns = {r["Properties"]["Handler"]: r["Properties"] for r in _of_type(tpl_shop, "AWS::Lambda::Function").values()}
+    shop = fns["handlers.shopify_api.lambda_handler"]
+    assert shop["Runtime"] == "python3.12"
+    env = shop["Environment"]["Variables"]
+    assert env["SHOPIFY_SHOP"] == "tienda-demo.myshopify.com" and "SHOPIFY_SECRET_ARN" in env
+    assert env["SHOPIFY_API_VERSION"] == "2026-10" and env["SHOPIFY_GATEWAY_MATCH"] == "codi"
+    for f in fns.values():  # nunca secretos en variables de entorno
+        assert not {"SHOPIFY_CLIENT_SECRET", "SHOPIFY_ADMIN_TOKEN", "SHOPIFY_CLIENT_ID"} & set(f["Environment"]["Variables"])
+    # el webhook de Pey conoce la tienda para marcar pagado
+    assert "SHOPIFY_SECRET_ARN" in fns["handlers.webhook.lambda_handler"]["Environment"]["Variables"]
+    tpl_shop.resource_count_is("AWS::SecretsManager::Secret", 2)
+    parts = {r["Properties"]["PathPart"] for r in _of_type(tpl_shop, "AWS::ApiGateway::Resource").values()}
+    assert {"shopify", "webhooks", "pey", "{proxy+}"} <= parts
+    assert {"ShopifySecretArn", "ShopifyWebhookUrl", "ShopifyPaymentUrl"} <= set(tpl_shop.find_outputs("*"))
+
+
+def test_shopify_iam_minimo(tpl_shop):
+    for lid, st in _statements(tpl_shop):
+        actions = _as_list(st["Action"])
+        assert "*" not in actions and not any(a.endswith(":*") for a in actions), (lid, actions)
+    acts = {a for s in _policy_for(tpl_shop, "ShopifyFn") for a in _as_list(s["Action"])}
+    assert {"dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query", "secretsmanager:GetSecretValue"} <= acts
+    assert not {"dynamodb:Scan", "dynamodb:DeleteItem", "secretsmanager:PutSecretValue"} & acts
+    shop_secret = next(s for s in _of_type(tpl_shop, "AWS::SecretsManager::Secret") if s.startswith("ShopifySecrets"))
+
+    def reads(prefix):
+        return shop_secret in json.dumps(_policy_for(tpl_shop, prefix))
+    assert reads("ShopifyFn") and reads("WebhookFn")
+    assert not reads("ApiFn") and not reads("RemindersFn")  # solo quien habla con Shopify lee su secreto
+
+
+def test_shopify_waf_excluye_webhooks_y_alarma_conciliacion(tpl_shop):
+    acl = next(iter(_of_type(tpl_shop, "AWS::WAFv2::WebACL").values()))["Properties"]
+    scope = acl["Rules"][0]["Statement"]["RateBasedStatement"]["ScopeDownStatement"]
+    ors = scope["NotStatement"]["Statement"]["OrStatement"]["Statements"]
+    assert {s["ByteMatchStatement"]["SearchString"] for s in ors} == {"/webhooks/pey", "/shopify/webhooks"}
+    tpl_shop.resource_count_is("AWS::Logs::MetricFilter", 2)
+    alarms = _of_type(tpl_shop, "AWS::CloudWatch::Alarm")
+    assert any(a["Properties"].get("MetricName") == "ShopifyNeedsAttention" for a in alarms.values())
+    assert len(alarms) == 9 + 2 + 1  # + errores/throttles de ShopifyFn + conciliación
