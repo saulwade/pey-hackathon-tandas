@@ -10,7 +10,7 @@ Contexto (`cdk synth -c clave=valor`), todo opcional:
   alarm_email              crea un SNS topic y suscribe este correo a las alarmas
   web=true                 publica code/web en S3 privado + CloudFront (HTTPS) con OAC
   reserved_concurrency=N   concurrencia reservada para API y webhook (cuentas nuevas tienen límite 10: no usar ahí)
-  legacy_scan=false        quita dynamodb:Scan cuando repo.py ya consulte GSI1 (por defecto se permite a webhook/reminders)
+  legacy_scan=true         vuelve a permitir dynamodb:Scan (ya no hace falta: repo.py consulta GSI1)
 """
 from pathlib import Path
 
@@ -114,12 +114,12 @@ class TandaStack(cdk.Stack):
 
         # ------------------------------------------------- IAM de mínimo privilegio
         table_arns = [table.table_arn, f"{table.table_arn}/index/*"]
-        legacy_scan = _ctx_bool(self.node, "legacy_scan", True)
+        legacy_scan = _ctx_bool(self.node, "legacy_scan", False)
         for fn, scan in ((api_fn, False), (hook_fn, legacy_scan), (rem_fn, legacy_scan)):
             fn.add_to_role_policy(iam.PolicyStatement(sid="TablaLecturaEscritura", actions=DDB_READ + DDB_WRITE,
                                                       resources=table_arns))
             if scan:
-                # Transitorio: list_active_tandas aún hace Scan; quitar con -c legacy_scan=false al migrar a GSI1.
+                # Solo con -c legacy_scan=true (repo.py ya no hace Scan).
                 fn.add_to_role_policy(iam.PolicyStatement(sid="TablaScanTransitorio", actions=["dynamodb:Scan"],
                                                           resources=[table.table_arn]))
             secret.grant_read(fn)  # GetSecretValue + DescribeSecret solo sobre este secreto

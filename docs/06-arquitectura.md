@@ -17,7 +17,7 @@
 - **Tabla única** `pk/sk`: `TANDA#id` → `META`, `MEMBER#id`, `ROUND#nn`, `CONTRIB#nn#memberId`, `EVENT#ts#rand`; `WEBHOOK#id`, `TX#id` (idempotencia).
   **GSI1** (`gsi1pk`/`gsi1sk`, proyección ALL) para tandas por estado: `TANDA_STATUS#<status>` / `<created>#<id>`. Atributo `ttl` habilitado (rate limiting, ítems efímeros).
   La tabla tiene `RemovalPolicy.RETAIN`: **`cdk destroy` no borra el libro de pagos**.
-- **Autenticación**: token por miembro = HMAC-SHA256(APP_SECRET, "tandaId:memberId") en `X-Member-Token` + `X-Member-Id`. Simple; para producción usar sesiones/OTP.
+- **Autenticación**: token por miembro `v1.<exp>.<gen>.<hmac>` (HMAC-SHA256 con `APP_SECRET`, vigencia 90 días, rotable con `POST /tandas/{id}/members/{mid}/token`; rotar invalida los anteriores) en `X-Member-Token` + `X-Member-Id`. Límite de intentos con contadores atómicos + TTL en DynamoDB (429). Para producción: OTP.
 - **Tests**: `make test` corre la suite en memoria, contra DynamoDB simulado (moto) y una prueba de síntesis del stack (`tests/test_infra.py`). CI (`.github/workflows/ci.yml`) corre pytest, `cdk synth` sin credenciales, `php -l` del plugin y shellcheck.
 
 ### IAM (mínimo privilegio)
@@ -27,7 +27,7 @@
 | Webhook | igual | sí, transitorio* | igual |
 | Reminders | igual | sí, transitorio* | igual |
 
-\* `list_active_tandas` usaba Scan. Cuando `repo.py` consulte GSI1, despliega con `-c legacy_scan=false` (o `make deploy LEGACY_SCAN=false`) y se retira el permiso. Sin `DeleteItem`, sin `Action: "*"`, sin `Resource: "*"` (única excepción: la invalidación de CloudFront que crea `BucketDeployment` de CDK).
+\* `repo.py` ya consulta GSI1 (sin Scan), así que por defecto **ninguna Lambda tiene `dynamodb:Scan`**; `-c legacy_scan=true` solo existe como escape. Sin `DeleteItem`, sin `Action: "*"`, sin `Resource: "*"` (única excepción: la invalidación de CloudFront que crea `BucketDeployment` de CDK).
 
 ### Contexto CDK (`-c clave=valor`)
 | Clave | Default | Efecto |
@@ -36,7 +36,7 @@
 | `alarm_email` | — | Crea SNS topic y suscribe el correo (hay que confirmar el correo que llega) |
 | `max_amount` | `5000` | `PEY_MAX_AMOUNT_MXN`: tope por cobro. Usa `1` mientras pruebas |
 | `reserved_concurrency` | — | Concurrencia reservada para API y webhook. **No usar en cuentas nuevas** (límite de 10 por cuenta: el deploy falla) |
-| `legacy_scan` | `true` | `false` quita `dynamodb:Scan` |
+| `legacy_scan` | `false` | `true` vuelve a dar `dynamodb:Scan` (no necesario) |
 
 > Ojo: usa siempre el mismo `WEB`. Desplegar con `WEB=false` después de `WEB=true` **borra** el CloudFront y el bucket del front.
 
@@ -105,7 +105,7 @@ Los nombres salen en `outputs.json` (`ApiFnLogGroup`, etc.). Retención: 14 día
 
 ### 5. Una Lambda falla (`*ErrorsAlarm`, `Api5xxAlarm`)
 1. `aws logs tail <LogGroup> --since 30m` y busca el traceback.
-2. ¿Secreto con `CAMBIAR`? → carga secretos. ¿`AccessDeniedException` de DynamoDB? → falta una acción IAM (avisar a infra; p.ej. `Scan` con `legacy_scan=false` antes de migrar repo.py a GSI1).
+2. ¿Secreto con `CAMBIAR`? → carga secretos. ¿`AccessDeniedException` de DynamoDB? → falta una acción IAM (avisar a infra).
 3. Timeouts → Pey lento; el API devuelve 5xx y el front debe reintentar GET (nunca POST de cobro a ciegas: Pey no tiene idempotency key).
 4. `*ThrottlesAlarm` → se alcanzó la concurrencia de la cuenta; revisa tráfico anómalo o pide aumento de cuota. El stage limita a 20 rps / ráfaga 40.
 5. Corregido el código: `make deploy` (solo cambia las Lambdas; la tabla no se toca).
