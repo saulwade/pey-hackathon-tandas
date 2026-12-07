@@ -1,0 +1,199 @@
+1
+00:00:00,000 --> 00:00:04,055
+En una tanda, alguien guarda tu dinero.
+
+2
+00:00:04,105 --> 00:00:05,950
+Y tú solo confías.
+
+3
+00:00:06,000 --> 00:00:11,211
+Uno de cada cinco adultos en México
+participa en tandas, según la Encuesta
+
+4
+00:00:11,261 --> 00:00:13,950
+Nacional de Inclusión Financiera 2024.
+
+5
+00:00:14,000 --> 00:00:18,025
+Tanda Clara quita de en medio a quien
+guarda el dinero.
+
+6
+00:00:18,075 --> 00:00:23,535
+Cada cuota se paga con un QR CoDi,
+generado con la API de Pey, que liquida
+
+7
+00:00:23,585 --> 00:00:26,931
+directo en la cuenta de quien le toca
+recibir.
+
+8
+00:00:26,981 --> 00:00:29,950
+Sin custodia y sin abrir un banco nuevo.
+
+9
+00:00:30,000 --> 00:00:35,526
+Esta es una tanda real de tres integrantes
+del equipo, con cuota de un peso.
+
+10
+00:00:35,576 --> 00:00:38,203
+Abro la liga y veo el libro público:
+
+11
+00:00:38,253 --> 00:00:42,887
+a quién le toca recibir esta ronda, quién
+ya pagó y quién falta.
+
+12
+00:00:42,937 --> 00:00:47,125
+Cada integrante registró su cuenta una
+sola vez al unirse.
+
+13
+00:00:47,175 --> 00:00:49,950
+No hay teléfonos ni CLABEs a la vista.
+
+14
+00:00:50,000 --> 00:00:51,795
+Ahora pago mi cuota.
+
+15
+00:00:51,845 --> 00:00:58,714
+Toco "Pagar mi cuota" y la app le pide a
+Pey un QR CoDi por el monto exacto,
+
+16
+00:00:58,764 --> 00:01:03,050
+dirigido a la cuenta de quien recibe esta
+ronda.
+
+17
+00:01:03,100 --> 00:01:09,599
+Lo escaneo desde la app de mi banco,
+reviso el monto y confirmo el pago.
+
+18
+00:01:09,649 --> 00:01:14,950
+Si el monto no coincide, el sistema lo
+marca para revisión.
+
+19
+00:01:15,000 --> 00:01:21,646
+En cuanto el pago se liquida, Pey nos
+avisa con un webhook firmado.
+
+20
+00:01:21,696 --> 00:01:30,066
+Antes de marcar nada, verificamos la firma
+y confirmamos la transacción directamente
+
+21
+00:01:30,116 --> 00:01:31,892
+con la API de Pey.
+
+22
+00:01:31,942 --> 00:01:38,385
+Si el mismo aviso llega dos veces, la
+cuota no se acredita doble.
+
+23
+00:01:38,435 --> 00:01:39,196
+Y listo:
+
+24
+00:01:39,246 --> 00:01:45,588
+la fila se puso en verde sola, con la
+clave de rastreo del pago.
+
+25
+00:01:45,638 --> 00:01:49,950
+Cuando todos pagan, la ronda queda
+fondeada.
+
+26
+00:01:50,000 --> 00:01:53,925
+Quien recibe revisa su cuenta y toca
+"Recibí".
+
+27
+00:01:53,975 --> 00:01:57,636
+La ronda se cierra y se abre la siguiente.
+
+28
+00:01:57,686 --> 00:02:03,996
+Y si alguien se atrasa, le llega un
+recordatorio por notificación push de
+
+29
+00:02:04,046 --> 00:02:06,911
+CoDi, como máximo una vez al día.
+
+30
+00:02:06,961 --> 00:02:12,123
+Así cada ronda deja evidencia de quién
+pagó y quién recibió.
+
+31
+00:02:12,173 --> 00:02:14,950
+Nadie tuvo que juntar el dinero.
+
+32
+00:02:15,000 --> 00:02:21,004
+Todo queda en un libro público que nadie
+puede maquillar:
+
+33
+00:02:21,054 --> 00:02:26,950
+nombres abreviados y una clave de rastreo
+por cada pago.
+
+34
+00:02:27,000 --> 00:02:29,082
+Y está hecho para no fallar:
+
+35
+00:02:29,132 --> 00:02:34,564
+webhooks verificados, confirmación con la
+API, procesamiento idempotente,
+
+36
+00:02:34,614 --> 00:02:40,579
+conciliación automática si un aviso se
+pierde, y todo desplegado en AWS con CDK,
+
+37
+00:02:40,629 --> 00:02:41,950
+Lambda y DynamoDB.
+
+38
+00:02:42,000 --> 00:02:43,097
+Tanda Clara:
+
+39
+00:02:43,147 --> 00:02:44,626
+tandas con CoDi.
+
+40
+00:02:44,676 --> 00:02:45,869
+Sin custodia.
+
+41
+00:02:45,919 --> 00:02:47,207
+Con evidencia.
+
+42
+00:02:47,257 --> 00:02:51,031
+Pruébala en la liga que ves en pantalla.
+
+43
+00:02:51,081 --> 00:02:54,185
+Soy Saul, del equipo Tanda Clara.
+
+44
+00:02:54,235 --> 00:02:54,950
+Gracias.
+
