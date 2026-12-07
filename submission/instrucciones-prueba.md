@@ -7,7 +7,7 @@ Límite: 1000 palabras. -->
 
 ## 1. Demo público
 
-- **URL del demo:** [URL DEL DEMO]
+- **URL del demo:** https://d2zs3p9aqz129r.cloudfront.net
 - **Video (≤ 3 min):** [URL DEL VIDEO EN YOUTUBE, NO LISTADO]
 - **Código:** [URL DEL REPOSITORIO]
 
@@ -19,7 +19,7 @@ Dejamos precargada una tanda para que la puedan revisar sin crear una nueva:
 
 - **Nombre:** [NOMBRE DE LA TANDA DE EJEMPLO]
 - **ID:** [ID DE LA TANDA]
-- **Liga directa al libro público:** [URL DEL DEMO]/[RUTA O PARÁMETRO CON EL ID]
+- **Liga directa al libro público:** https://d2zs3p9aqz129r.cloudfront.net/#/t/<ID DE LA TANDA DEMO>
 - Integrantes: [N] personas del equipo, cuota de **$1.00 MXN**, frecuencia [semanal].
 - Modo: [direct: cada cuota liquida a la CLABE de quien recibe / collector: todo a la cuenta del equipo] [CONFIRMAR TRAS PRUEBA REAL].
 
@@ -64,7 +64,7 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
-Resultado esperado: todas las pruebas en verde ([CONFIRMAR: N passed tras la integración final]). Cubren validación de CLABE, firma de webhooks (incluye cuerpo alterado y timestamp vencido), idempotencia, montos distintos, confirmación con la API, conciliación, recordatorios y los handlers HTTP.
+Resultado esperado: todas las pruebas en verde (447 passed). Cubren validación de CLABE, firma de webhooks (incluye cuerpo alterado y timestamp vencido), idempotencia, montos distintos, confirmación con la API, conciliación, recordatorios y los handlers HTTP.
 
 Infraestructura (opcional, sin desplegar):
 

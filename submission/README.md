@@ -9,7 +9,7 @@ Cierre: **sáb 12 dic 2026, 23:59 CDMX**. Meta: enviar a las **18:00**.
 | Componentes previos | `componentes-previos.md` | — |
 | Integrantes | `integrantes.md` | — |
 | Video ≤ 3 min | `../video/` (guion, subtítulos, lista de tomas, motion) | ≤ 3:00 |
-| Demo público | [URL DEL DEMO] | — |
+| Demo público | https://d2zs3p9aqz129r.cloudfront.net | — |
 
 ## Conteo de palabras
 
@@ -45,7 +45,7 @@ La descripción tiene 28 palabras de margen: al reemplazar placeholders, vuelve 
 - [ ] Grabación según `../video/lista-de-tomas.md` (checklist de privacidad incluido).
 
 **Viernes 11**
-- [ ] Llenar `[URL DEL DEMO]` e `[INTEGRANTES]` en `video/motion/scenes.html` (objeto `CFG`) y re-renderizar: `cd video/motion && python3 render.py --out tanda_motion_preview.mp4`.
+- [ ] Llenar `https://d2zs3p9aqz129r.cloudfront.net` e `[INTEGRANTES]` en `video/motion/scenes.html` (objeto `CFG`) y re-renderizar: `cd video/motion && python3 render.py --out tanda_motion_preview.mp4`.
 - [ ] Grabar voz con `../video/guion-voz.md`; ajustar `../video/subtitulos.srt` si cambian tiempos o frases.
 - [ ] Editar y exportar 1080p H.264 ≤ 3:00; subir a YouTube **no listado**; abrir en ventana privada.
 - [ ] Reemplazar todos los `[CONFIRMAR ...]` y `[PLACEHOLDERS]` en `submission/`: `grep -rn "\[" submission/*.md`.

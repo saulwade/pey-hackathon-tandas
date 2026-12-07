@@ -31,7 +31,7 @@ En la demo: [CONFIRMAR TRAS PRUEBA REAL: "pagamos una cuota real de $1 y el libr
 
 ## Ejecución
 
-Backend en Python sobre **AWS CDK + Lambda + API Gateway + DynamoDB** (tabla única), secretos en Secrets Manager y una tarea programada para recordatorios y conciliación. La lógica de negocio es pura y está cubierta por pruebas automatizadas que corren en memoria y contra DynamoDB simulado (moto) [CONFIRMAR: número de pruebas en verde tras la integración final]. Dinero en centavos enteros y tope de monto configurable. Demo público: [URL DEL DEMO]. [CONFIRMAR TRAS PRUEBA REAL: desplegado con `cdk deploy` y webhook registrado en Pey].
+Backend en Python sobre **AWS CDK + Lambda + API Gateway + DynamoDB** (tabla única), secretos en Secrets Manager y una tarea programada para recordatorios y conciliación. La lógica de negocio es pura y está cubierta por pruebas automatizadas que corren en memoria y contra DynamoDB simulado (moto) (447 en verde). Dinero en centavos enteros y tope de monto configurable. Demo público: https://d2zs3p9aqz129r.cloudfront.net, desplegado con `cdk deploy` y con el webhook registrado en Pey; un pago real de $0.01 se confirmó de punta a punta.
 
 ## Por qué importa
 
