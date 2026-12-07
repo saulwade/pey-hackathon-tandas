@@ -82,7 +82,7 @@ php-lint: ## php -l de todos los .php del plugin WooCommerce
 zip: ## Genera ../pey-hackathon-kit-v2.zip sin .git, .env, caches, cdk.out, node_modules, .venv ni .claude
 	@rm -f "$(ZIP_OUT)"
 	cd $(ROOT)/.. && zip -qr "$(ZIP_OUT)" "$(notdir $(ROOT))" \
-	  -x '*/.git' '*/.git/*' '*/.env' '*/.env.*' '*/__pycache__/*' '*.pyc' '*/cdk.out/*' \
+	  -x '*/.git' '*/.git/*' '*/.env' '*/.env.*' '*/__pycache__/*' '*.pyc' '*/cdk.out/*' '*.local.json' '*.local.txt' \
 	     '*/node_modules/*' '*/.venv/*' '*/venv/*' '*/.claude/*' '*/.pytest_cache/*' '*/.DS_Store'
 	@# .env.example sí se incluye (no contiene secretos)
 	cd $(ROOT)/.. && find "$(notdir $(ROOT))" -name '.env.example' -not -path '*/node_modules/*' -not -path '*/.claude/*' | zip -q "$(ZIP_OUT)" -@
