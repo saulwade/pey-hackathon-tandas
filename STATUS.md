@@ -31,6 +31,12 @@ Ninguno de seguridad abierto (ver `docs/15`). Aceptados para el demo: G-9 a G-12
 
 ---
 
+## 🚀 Desplegado (7 dic 2026)
+- AWS `us-east-1`, plan gratuito (US$100 de crédito, sin cobros a la tarjeta). Login con `aws login` (sin llaves permanentes).
+- App: https://d2zs3p9aqz129r.cloudfront.net · API `/health` OK · tope por cobro: **$1 MXN** (`max_amount=1`).
+- Secretos: `PEY_API_KEY` y `APP_SECRET` cargados; **falta `PEY_WEBHOOK_SECRET`** (crear webhook en Pey → pegar `whsec_` en `code/backend/.env` → `make secrets`).
+- URLs exactas (API, webhook): `code/backend/infra/cdk.out/outputs.json` (no se sube a git).
+
 ## 🧑‍💻 NECESITA HUMANO (Saul, en este orden)
 
 ### 🔗 Links (dónde iniciar sesión / crear cuentas)

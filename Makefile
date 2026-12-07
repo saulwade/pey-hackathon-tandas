@@ -27,7 +27,7 @@ define confirm
 endef
 
 .DEFAULT_GOAL := help
-.PHONY: help venv test synth diff deploy web destroy deploy-guided web-local lint php-lint zip clean
+.PHONY: help venv test synth diff deploy web destroy deploy-guided secrets web-local lint php-lint zip clean
 
 help: ## Muestra esta ayuda
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -57,6 +57,9 @@ web: ## Igual que deploy pero forzando WEB=true (front en S3 + CloudFront HTTPS)
 
 deploy-guided: ## Despliegue guiado interactivo (scripts/deploy.sh)
 	bash $(ROOT)/scripts/deploy.sh
+
+secrets: ## Sube PEY_API_KEY/PEY_WEBHOOK_SECRET de code/backend/.env a Secrets Manager (sin imprimirlos)
+	cd $(ROOT)/code/backend && $(PY) scripts/load_secrets.py
 
 destroy: ## Borra el stack (pide confirmación). La tabla DynamoDB se CONSERVA (Retain)
 	$(call confirm,Vas a DESTRUIR TandaClaraStack (Lambdas, API, secreto, front). La tabla DynamoDB se conserva.)

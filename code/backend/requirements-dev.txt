@@ -1,6 +1,7 @@
 pytest>=8
 moto[dynamodb]>=5
 boto3>=1.34
+botocore[crt]  # para scripts locales con `aws login` (no va a Lambda)
 standardwebhooks>=1.0
 aws-cdk-lib>=2.150
 constructs>=10
