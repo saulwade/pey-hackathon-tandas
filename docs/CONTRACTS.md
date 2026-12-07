@@ -118,3 +118,14 @@ B lo escribe/consulta en `DynamoRepo` y crea el índice en la tabla de moto (con
 - Front: ruta `#/t/<id>/acceso?m=&k=&s=&e=` guarda el acceso reemitido y se reemplaza en el historial.
 - CDK: `-c waf=false` / `-c waf_ip_limit=N`; con `web=true` la CSP va como cabecera de CloudFront (`WebHeaders`).
 - **Pey real (7 dic):** `GET /transaction` trae `payableType`/`payableId` y NO `externalMetadata`. `peyfields.tx_payable(tx)`; `Contribution.past_qr_ids: list` (default `[]`, ítems viejos leen bien). Conciliación revisa el QR actual y los anteriores.
+
+### Cambios del agente SHOPIFY (bounty Shopify, opcional con `-c shopify=true`)
+- **Nuevos módulos (dueño: agente SHOPIFY)**: `code/backend/shopify_core/**`, `handlers/shopify_api.py`, `tests/test_shopify.py`, `code/bounty-shopify/**`. No cambia `tanda_core/`, `orders_core/`, `handlers/api.py` ni el contrato `/orders`.
+- **`handlers/webhook.py`**: tras `OrdersService.handle_webhook`, si `SHOPIFY_SHOP` está definido llama `shopify_api.notify_codi_result(result)` (nunca lanza; órdenes que no son de Shopify se ignoran). Respuesta a Pey sin cambios.
+- **Rutas** (Lambda `ShopifyFn`, recurso `/shopify/{proxy+}`; sin `shopify=true` caen al proxy del API → 404):
+  - `POST /shopify/webhooks` — HMAC `X-Shopify-Hmac-Sha256` → 200 `{status: awaiting_payment|duplicate|ignored|cancelled|ok, reason?}` · 401 · 400 · 413.
+  - `GET /shopify/payment?order=<id|gid>&c=<confirmationNumber>` + `Authorization: Bearer <session token>` o `?order=&t=<token enlace>` → 200 `{status: pending|paid|cancelled|not_applicable, orderName, amountMxn:"1234.50", amountCents, qrString?, qrImage?, expiresAt?, payUrl?}` · 401 `unauthorized` · 404 · 400 `bad_order_id` · 503 `qr_unavailable|shopify_unavailable|not_configured`. CORS `*`.
+  - `GET /shopify/pay`, `GET /shopify/pay.js` — página hospedada.
+  - `POST /shopify/reconcile` — `X-Store-Id: shopify-<subdominio>` + `X-Store-Token` (HMAC de `/orders`) → `{retried:[{orderId,status}], needsReview:[{orderId,reason}]}`.
+- **Ítems DynamoDB** (misma tabla, solo Get/Put condicional/Query): `SHOPORDER#<shop>#<orderId>/META` (estado `awaiting_payment|paid|marked|mark_failed|needs_review|cancelled|ignored`), `SHOPCODI#<codiOrderId>/META`, `SHOPSYNC#<shop>/<orderId>`. Órdenes CoDi con `storeId = shopify-<subdominio>`, referencia `SH-<orderId>-<centavos>`.
+- **CDK**: contexto `shopify`, `shopify_shop`, `shopify_gateway`, `shopify_api_version`; secreto separado `ShopifySecrets`; env `SHOPIFY_SHOP`, `SHOPIFY_SECRET_ARN`, `SHOPIFY_GATEWAY_MATCH`, `SHOPIFY_API_VERSION` en `ShopifyFn` y `WebhookFn`; WAF excluye `/shopify/webhooks`; métrica `TandaClara/ShopifyNeedsAttention` + alarma; Outputs `ShopifySecretArn`, `ShopifyWebhookUrl`, `ShopifyPaymentUrl`.

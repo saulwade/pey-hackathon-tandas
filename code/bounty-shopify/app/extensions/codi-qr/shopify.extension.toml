@@ -1,0 +1,28 @@
+# Extensión de UI: muestra el QR CoDi en la página de gracias y en el estado del pedido.
+# Una sola extensión con dos targets (patrón documentado por Shopify para "Thank you" + "Order status").
+api_version = "2026-10"
+
+[[extensions]]
+name = "Pago CoDi (QR)"
+handle = "codi-qr"
+type = "ui_extension"
+
+  [extensions.capabilities]
+  # fetch() al backend (AWS). Requiere habilitar "Network access" en el Dev Dashboard (Settings > Access requests).
+  network_access = true
+
+  [[extensions.targeting]]
+  module = "./src/ThankYou.jsx"
+  target = "purchase.thank-you.block.render"
+
+  [[extensions.targeting]]
+  module = "./src/OrderStatus.jsx"
+  target = "customer-account.order-status.block.render"
+
+  # La tienda pega aquí el Output `ShopifyPaymentUrl` de cdk deploy (editor de checkout > bloque "Pago CoDi (QR)").
+  [extensions.settings]
+    [[extensions.settings.fields]]
+    key = "backend_url"
+    type = "single_line_text_field"
+    name = "URL del backend CoDi"
+    description = "Output ShopifyPaymentUrl de cdk deploy, p. ej. https://xxxx.execute-api.us-east-1.amazonaws.com/prod/shopify/payment"
