@@ -306,6 +306,11 @@ class OrdersService:
             raise OrderError("pey_verify_failed", exc.type) from exc
         if not tx["paid"]:
             return {"status": "not_confirmed"}
+        ptype, pid = tx.get("payable") or (None, None)
+        if ptype == "API_CODI_QR" and pid and pid != o.get("qr_id"):
+            # el tx confirmado es de OTRO QR: no es pago de esta orden (G-3 con el campo real de Pey)
+            log("order_tx_mismatch", "warning", orderId=oid)
+            return {"status": "not_confirmed"}
         ext = tx.get("ext") or {}
         if ext and ("tandaId" in ext or str(ext.get("orderId", oid)) != str(oid)):
             # hallazgo G-3: si GET /transaction trae nuestra metadata, debe ser de ESTA orden (no de otra ni de una tanda)

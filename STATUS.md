@@ -7,7 +7,7 @@
 | Backend endurecido: validación, tokens `v1` con expiración/rotación, rate limit (429), logs JSON sin PII, errores de Pey → HTTP claros, `PeyUnknownOutcome` sin reintento ciego, GSI1 sin Scan, escrituras condicionales | pytest memoria + DynamoDB (moto) (agente B) |
 | Tanda de **12 integrantes** de punta a punta (12 rondas, 132 pagos por webhook, confirmaciones, ledger sin PII) | `tests/test_b_e2e.py` |
 | Revisión de seguridad independiente: 6 fallas corregidas (secretos fail-open, ruteo de webhook, metadata cruzada, etc.) | `tests/test_g_adversarial.py` (94 casos), `docs/15-revision-seguridad.md` |
-| **Suite completa: 435 passed, 1 skipped** | `make test` tras el último merge |
+| **Suite completa: 447 passed, 1 skipped** | `make test` tras el último merge |
 | Pendientes de seguridad cerrados (7 dic): G-7 vigencia del token = toda la tanda + "Reenviar acceso" del organizador · G-8 WAF por IP · G-13 CSP como cabecera en CloudFront · CI en Node 24 | pytest + `cdk synth` + Playwright (paso nuevo de recuperación) |
 | Front móvil-primero (vanilla JS, CSP, sin `innerHTML`, QR propio, auto-refresh, a11y) | Playwright móvil+escritorio contra el backend real en memoria (`code/web/dev/e2e_test.py`), 36 capturas en `docs/screenshots/` |
 | CDK: GSI1, IAM mínimo (sin Scan ni comodines), 9 alarmas, logs 14 d, web S3+CloudFront OAC opcional | `cdk synth` sin credenciales (default y `web=true`) + 12 tests de síntesis |
@@ -18,10 +18,10 @@
 | Cifra ENIF verificada: 20 % de adultos participa en tandas (ENIF 2024, CNBV, p. 30) | PDF oficial CNBV |
 
 ## 🟡 Hecho pero sin verificar contra el mundo real
-- Todo lo que toca **Pey real** (QR, push, webhooks firmados reales, `GET /transaction`, registro de CLABEs). Puntos abiertos en `docs/13` (A1–A9).
+- **Ya verificado contra Pey real (7 dic):** API key, QR de $0.01 pagado desde app bancaria, webhook `codi.qr.payment_received` firmado recibido y verificado en AWS, `GET /transaction` = PAID. Falta: push CoDi, registro de CLABE por API, una tanda completa con celulares reales.
+- Hallazgo real: `GET /transaction` **no** trae nuestra `externalMetadata`; sí trae `payableType: API_CODI_QR` + `payableId` = id del QR. Ahora cada pago se amarra a su QR por `payableId` (tandas y órdenes). Su `metadata` incluye la CLABE de quien paga: nunca se guarda ni se loguea.
 - **Despliegue en AWS** (`make deploy`, Secrets Manager, alarmas, CloudFront). Solo `synth`.
 - Plugin instalado desde la UI de WordPress con el zip; PHP 7.4; correos.
-- Si `GET /transaction` devuelve `metadata.externalMetadata` (la defensa G-3 depende de ello).
 
 ## 🔴 Bloqueado (necesita a Saul)
 - API key de Pey, CLABEs activas (hasta 5 días hábiles), credenciales AWS, respuesta del organizador.

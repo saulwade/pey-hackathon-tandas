@@ -12,7 +12,7 @@ Antes de los arreglos fallaban 18; después pasan todas.
 |---|---|---|---|---|
 | G-1 | **Alta** | Secretos "fail-open": `APP_SECRET`/`PEY_WEBHOOK_SECRET` vacíos o con el marcador público `CAMBIAR` (CDK) se aceptaban | `infra/tanda_stack.py:86`, `tanda_core/webhooks.py:65`, `tanda_core/security.py:24-31`, `handlers/wiring.py:33-60`, `handlers/api.py:116-120`, `orders_core/service.py:59` | Corregido |
 | G-2 | Media | Ruteo del webhook por `b"orderId" in cuerpo_crudo`: una tanda llamada "orderId…" (va en `concept`) mandaba sus pagos al módulo de órdenes → `unmatched` | `handlers/webhook.py:27-54` | Corregido |
-| G-3 | Media (defensa en profundidad) | `GET /transaction` solo validaba `PAID` + monto, no que el tx fuera de **esa** cuota/orden | `tanda_core/service.py:488,509`, `orders_core/service.py:310`, `tanda_core/peyfields.py` (`tx_external_metadata`) | Corregido (si Pey devuelve metadata) |
+| G-3 | Media (defensa en profundidad) | `GET /transaction` solo validaba `PAID` + monto, no que el tx fuera de **esa** cuota/orden | `tanda_core/service.py:488,509`, `orders_core/service.py:310`, `tanda_core/peyfields.py` (`tx_external_metadata`) | Corregido y verificado en producción (7 dic): `payableId` = id del QR |
 | G-4 | Media | Sin `PEY_API_KEY` (`pey=None`) el webhook de tanda acreditaba sin confirmar con la API | `tanda_core/service.py:476-480` | Corregido |
 | G-5 | Baja | Reintentos del mismo webhook con monto distinto duplicaban el evento público `payment_mismatch` | `tanda_core/service.py:466` | Corregido |
 | G-6 | Baja | `_path_id` no rechazaba `.`/`..` (`quote()` no codifica puntos) → `/transaction/..` | `tanda_core/pey_client.py:151` | Corregido |
@@ -141,3 +141,10 @@ para conservar lo que prueba (secreto distinto → `bad_signature`).
 4. G-8: WAF con regla rate-based por IP o usage plan; hoy un cliente puede consumir el throttle de todos.
 5. G-14: fijar `shivammathur/setup-php` (y las `actions/*`) por SHA.
 6. G-13: CSP como header en CloudFront con `connect-src` al dominio exacto del API.
+
+### Verificación con Pey real (7 dic 2026)
+Pago real de $0.01 a un QR: `GET /transaction/{id}` devolvió `status: PAID`, `payableType: "API_CODI_QR"`,
+`payableId` = id del QR, `paymentMethod: "CODI"` y `metadata` = `{accountType, bankCode, clabe, description, trackingKey}`
+(datos de quien paga, **sin** nuestra `externalMetadata`). Por eso G-3 ahora valida `payableId` contra el QR actual de la
+cuota o uno anterior aún pagable (`Contribution.past_qr_ids`, máx. 10) y, en `/orders`, contra el `qr_id` de la orden.
+Pagos por push no tienen ese amarre (se identifican por el webhook firmado + monto). Tests: `tests/test_payable.py`.

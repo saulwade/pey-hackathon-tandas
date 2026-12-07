@@ -412,6 +412,8 @@ class TandaService:
         if not qid or not qstr:
             log("pey_bad_response", "error", op="create_qr")
             raise TandaError("pey_bad_response", "Respuesta inesperada de Pey", http_status=502)
+        if c.qr_id and c.qr_id != qid:
+            c.past_qr_ids = ([x for x in (c.past_qr_ids or []) if x != c.qr_id] + [c.qr_id])[-10:]
         c.qr_id, c.qr_created_at, c.charge_unknown_at = qid, self._now(), None
         self.repo.put_contribution(c, unless_status=CONTRIB_PAID)
         self._event(tanda_id, "charge_created", round=round_no, slot=payer.slot)
@@ -520,7 +522,7 @@ class TandaService:
                 raise TandaError("pey_verify_failed", f"{exc.type}") from exc  # -> 500 para que Pey reintente
             if not pf.tx_is_paid(tx) or pf.tx_amount_cents(tx) != c.expected_cents:
                 return {"status": "not_confirmed", "transactionId": tx_id}
-            if not self._tx_matches(tx, tid, rnd, mid):
+            if not self._tx_matches(tx, tid, rnd, mid, c):
                 log("webhook_tx_mismatch", "warning", tanda=tid, round=rnd)
                 return {"status": "not_confirmed", "transactionId": tx_id}
             date_paid = date_paid or pf.tx_date_paid(tx)
@@ -541,10 +543,16 @@ class TandaService:
         return {"status": "paid", "transactionId": tx_id, "round": rnd}
 
     @staticmethod
-    def _tx_matches(tx: dict, tid: str, rnd: int, mid: str) -> bool:
-        """Defensa en profundidad (hallazgo G-3): si GET /transaction trae nuestra metadata, debe ser la de ESTA
-        cuota. Así un tx real pagado de otra cuota/orden no se acredita aquí aunque el webhook (p.ej. firmado con un
-        whsec filtrado) lo diga. Si Pey no devuelve metadata, se acepta (forma no verificada en producción)."""
+    def _tx_matches(tx: dict, tid: str, rnd: int, mid: str, c: Optional[Contribution] = None) -> bool:
+        """Defensa en profundidad (hallazgo G-3): el tx confirmado por GET debe ser de ESTA cuota, aunque el webhook
+        (p.ej. firmado con un whsec filtrado) diga otra cosa.
+        - Pago de QR (`payableType` API_CODI_QR, verificado en producción): `payableId` debe ser un QR de esta cuota
+          (el actual o uno anterior aún pagable).
+        - Si Pey llegara a devolver nuestra metadata, también debe coincidir."""
+        ptype, pid = pf.tx_payable(tx)
+        if c is not None and ptype == "API_CODI_QR" and pid:
+            if pid not in {c.qr_id, *(c.past_qr_ids or [])}:
+                return False
         ext = pf.tx_external_metadata(tx)
         if not ext:
             return True
@@ -657,19 +665,22 @@ class TandaService:
 
     def _reconcile_contribution(self, tanda_id: str, round_no: int, c: Contribution) -> bool:
         """Busca por GET una transacción pagada del QR de la contribución y la aplica. Devuelve True si quedó pagada."""
-        token = None
-        for _ in range(RECONCILE_MAX_PAGES):
-            page = self._need_pey().list_qr_transactions(c.qr_id, token) if token else self._need_pey().list_qr_transactions(c.qr_id)
-            for tx in pf.tx_list(page):
-                if pf.tx_is_paid(tx):  # los items pueden venir PENDING: solo PAID cuenta
-                    ev = {"type": "codi.qr.payment_received", "amount": tx.get("amount"), "transactionId": pf.tx_id(tx),
-                          "datePaid": pf.tx_date_paid(tx),
-                          "metadata": {"externalMetadata": {"tandaId": tanda_id, "round": str(round_no), "memberId": c.member_id}}}
-                    if self._apply_payment(ev).get("status") in ("paid", "duplicate"):
-                        return True
-            token = pf.next_token(page)
-            if not token:
-                break
+        for qid in [c.qr_id, *reversed(c.past_qr_ids or [])]:
+            if not qid:
+                continue
+            token = None
+            for _ in range(RECONCILE_MAX_PAGES):
+                page = self._need_pey().list_qr_transactions(qid, token) if token else self._need_pey().list_qr_transactions(qid)
+                for tx in pf.tx_list(page):
+                    if pf.tx_is_paid(tx):  # los items pueden venir PENDING: solo PAID cuenta
+                        ev = {"type": "codi.qr.payment_received", "amount": tx.get("amount"), "transactionId": pf.tx_id(tx),
+                              "datePaid": pf.tx_date_paid(tx),
+                              "metadata": {"externalMetadata": {"tandaId": tanda_id, "round": str(round_no), "memberId": c.member_id}}}
+                        if self._apply_payment(ev).get("status") in ("paid", "duplicate"):
+                            return True
+                token = pf.next_token(page)
+                if not token:
+                    break
         return False
 
     def reconcile_round(self, tanda_id: str, round_no: int) -> int:

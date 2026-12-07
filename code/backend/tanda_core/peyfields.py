@@ -93,6 +93,14 @@ def tx_external_metadata(tx: dict) -> dict:
     return {k: meta[k] for k in ("tandaId", "round", "memberId", "orderId", "storeId") if k in meta}
 
 
+def tx_payable(tx: dict) -> tuple:
+    """(payableType, payableId) de GET /transaction/{id}. Verificado en producción (7 dic 2026): un pago de QR trae
+    payableType "API_CODI_QR" y payableId = id del QR. GET /transaction NO trae nuestra externalMetadata."""
+    if not isinstance(tx, dict):
+        return None, None
+    return tx.get("payableType"), tx.get("payableId")
+
+
 def tx_list(page: dict) -> list:
     v = _first(page, "items", "transactions")  # real: {"items": [...], "nextToken": str|null}
     return v if isinstance(v, list) else []

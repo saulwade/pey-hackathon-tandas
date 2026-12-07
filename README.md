@@ -8,7 +8,7 @@
 ![CoDi](https://img.shields.io/badge/CoDi-Pey%20API-e6007e?style=for-the-badge)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![AWS CDK](https://img.shields.io/badge/AWS-CDK%20%2B%20Lambda%20%2B%20DynamoDB-FF9900?style=for-the-badge&logo=amazonaws&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-435%20passed-2ea44f?style=for-the-badge&logo=pytest&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-447%20passed-2ea44f?style=for-the-badge&logo=pytest&logoColor=white)
 ![WooCommerce](https://img.shields.io/badge/WooCommerce-plugin%20CoDi-96588A?style=for-the-badge&logo=woocommerce&logoColor=white)
 ![Custodia](https://img.shields.io/badge/custodia-0%25-black?style=for-the-badge)
 
@@ -79,8 +79,8 @@ Pero toda tanda tiene el mismo **jefe final** 👹: *el tandero que guarda el di
 | **2-2** | 🎬 Entrega y video | Descripción ≤500, instrucciones ≤1000, guion 2:40, subtítulos, motion renderizado | ✅ Cleared |
 | **2-3** | 🕵️ Security boss | Revisión independiente adversaria (agente G) | ✅ ver `docs/15` |
 | **2-4** | 🧱 Bonus stage | WAF con límite por IP, CSP como cabecera en CloudFront, recuperar acceso, CI en Node 24 | ✅ Cleared |
-| **3-1** | 💰 **Cobro real** | `smoke_pey.py --yes` con $0.01 contra Pey real | 🔒 Necesita a Saul |
-| **3-2** | ☁️ **Deploy** | `make deploy-guided` en AWS | 🔒 Necesita a Saul |
+| **3-1** | 💰 **Cobro real** | QR de $0.01 pagado desde app bancaria → webhook firmado verificado en AWS | ✅ Cleared |
+| **3-2** | ☁️ **Deploy** | AWS `us-east-1` con CloudFront HTTPS, WAF y secretos | ✅ Cleared |
 | **3-3** | 🎥 **Grabación** | Cobro CoDi real en pantalla (jueves) | 🔒 Necesita a Saul |
 | **👑** | 🚀 **Envío** | Sábado 12 dic, **antes de las 18:00** (cierra 23:59 CDMX) | ⏳ |
 

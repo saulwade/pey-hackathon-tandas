@@ -93,6 +93,7 @@ class Contribution:
     paid_on_time: Optional[bool] = None
     last_reminder_at: Optional[int] = None
     charge_unknown_at: Optional[int] = None  # Pey no respondió al crear el QR (resultado desconocido)
+    past_qr_ids: list = field(default_factory=list)  # QRs anteriores de esta cuota (aún pagables); máx. 10
 
 
 @dataclass

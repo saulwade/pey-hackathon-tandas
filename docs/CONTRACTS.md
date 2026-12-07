@@ -117,3 +117,4 @@ B lo escribe/consulta en `DynamoRepo` y crea el índice en la tabla de moto (con
 - `memberTokenExpiresAt` ya no es siempre +90 días: `TandaService.member_token_ttl(frequency, max_members)` = periodo × integrantes + 30 días, entre 90 y 420 días. El front sigue tratando el token como opaco.
 - Front: ruta `#/t/<id>/acceso?m=&k=&s=&e=` guarda el acceso reemitido y se reemplaza en el historial.
 - CDK: `-c waf=false` / `-c waf_ip_limit=N`; con `web=true` la CSP va como cabecera de CloudFront (`WebHeaders`).
+- **Pey real (7 dic):** `GET /transaction` trae `payableType`/`payableId` y NO `externalMetadata`. `peyfields.tx_payable(tx)`; `Contribution.past_qr_ids: list` (default `[]`, ítems viejos leen bien). Conciliación revisa el QR actual y los anteriores.

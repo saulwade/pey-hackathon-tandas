@@ -30,7 +30,8 @@ def transaction(tx: dict) -> dict:
     ext = pf.tx_external_metadata(tx)
     return {"id": pf.tx_id(tx), "paid": pf.tx_is_paid(tx), "amount_cents": pf.tx_amount_cents(tx),
             "date_paid": _secs(pf.tx_date_paid(tx)), "tracking_key": str(tk) if tk not in (None, "") else None,
-            "ext": ext}  # nuestra metadata si GET /transaction la trae (ver OrdersService._apply)
+            "ext": ext,  # nuestra metadata si GET /transaction la trae (en producción no la trae)
+            "payable": pf.tx_payable(tx)}  # (payableType, payableId): id del QR pagado (verificado 7 dic 2026)
 
 
 def tx_page(page: dict) -> tuple:

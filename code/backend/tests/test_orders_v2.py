@@ -322,3 +322,13 @@ def test_dynamo_uses_only_allowed_operations(svc, fake, clock):
     svc.get_order("tienda1", o["orderId"])
     svc.create_order("tienda1", 10, "WC-IAM")
     assert svc.list_orders("tienda1", status="expired")["count"] == 1
+
+
+# ---------------------------------------------- payableId (forma real de Pey, 7 dic 2026)
+def test_orden_solo_acepta_tx_de_su_propio_qr(svc, fake):
+    o = svc.create_order("tienda1", 30, "WC-PAYABLE")
+    base = {"status": "PAID", "amount": 30.0, "datePaid": 1, "payableType": "API_CODI_QR", "paymentMethod": "CODI"}
+    fake.transactions["TOTRO"] = dict(base, id="TOTRO", payableId="qr-de-otra-orden")
+    assert svc._apply({"transaction_id": "TOTRO", "amount_cents": 3000, "order_id": o["orderId"]})["status"] == "not_confirmed"
+    fake.transactions["TMIO"] = dict(base, id="TMIO", payableId=o["qrId"])
+    assert svc._apply({"transaction_id": "TMIO", "amount_cents": 3000, "order_id": o["orderId"]})["status"] == "paid"
