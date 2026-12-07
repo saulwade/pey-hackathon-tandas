@@ -524,3 +524,14 @@ textarea.input { min-height: 110px; resize: vertical; }
 }
 
 [hidden] { display: none !important; }
+
+/* "Pagar desde este cel" (push CoDi) */
+.push { display: grid; gap: 8px; text-align: left; }
+.push--main { margin: 6px 0 2px; }
+.push__hint { text-align: center; }
+.push__msg:empty { display: none; }
+.push__or { color: var(--ink-2); font-size: .9rem; font-weight: 600; margin-top: 4px; }
+.push__alt { margin-top: 6px; }
+.push__alt > summary { list-style: none; cursor: pointer; }
+.push__alt > summary::-webkit-details-marker { display: none; }
+.push__alt[open] > .push { margin-top: 10px; }

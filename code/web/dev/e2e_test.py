@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Prueba de punta a punta del front de Tanda Clara con Playwright contra el API simulado (backend real en memoria).
 
-Recorre: crear → unirse 3 → iniciar → pagar (QR) → se pone verde sola → recibí → siguiente ronda,
+Recorre: crear → unirse 3 → iniciar → pagar (QR) → "¿Quién falta?" por WhatsApp → pagar desde este cel (push CoDi)
+→ se pone verde sola → recibí → siguiente ronda,
 en móvil (390x844) y escritorio (1280x860). Guarda capturas en docs/screenshots/.
 
     pip install playwright && python -m playwright install chromium
@@ -12,11 +13,13 @@ Opcional: si opencv-python-headless está instalado, decodifica el QR dibujado y
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import socket
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -116,6 +119,69 @@ class Run:
         page.click("button[type=submit]")
         page.wait_for_selector(".tcard h1")
 
+    def dev(self, path: str, body: dict):
+        req = urllib.request.Request(self.base.rstrip("/") + path, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return json.loads(r.read())
+
+    @staticmethod
+    def capture_wa(page):
+        # Sin hoja de compartir nativa: el front abre https://wa.me/?text=...; capturamos la URL en vez de abrirla.
+        page.evaluate("""() => { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+            window.__opened = []; window.open = (u) => { window.__opened.push(String(u)); return {}; }; }""")
+
+    @staticmethod
+    def last_wa_text(page) -> str:
+        page.wait_for_function("window.__opened && window.__opened.length > 0", timeout=5000)
+        url = page.evaluate("window.__opened.pop()")
+        assert url.startswith("https://wa.me/?text="), url
+        return urllib.parse.unquote(url.split("text=", 1)[1])
+
+    def pay_push(self, page, tid, n, person, others_paid):
+        """Paga con "Pagar desde este cel": el autopago del QR se apaga para que SOLO la push (webhook pn) acredite."""
+        self.dev("/dev/autopay", {"charge": False, "push": True})
+        try:
+            page.goto(f"{self.base}#/t/{tid}")
+            page.wait_for_selector(".tcard h1")
+            self.capture_wa(page)
+            # "¿Quién falta?" en el libro: nombres abreviados de quien no ha pagado + link; nunca teléfonos
+            page.locator('[data-fk="who-missing"]').click()
+            txt = self.last_wa_text(page)
+            assert "Beto R." in txt and f"#/t/{tid}" in txt, txt
+            for name in others_paid:
+                assert name not in txt, txt
+            for p in PEOPLE:
+                assert p["phone"] not in txt and p["clabe"][-4:] not in txt
+            page.get_by_role("link", name=re.compile("Pagar mi cuota")).click()
+            page.wait_for_selector(".qrbox > svg, .qrbox > img")
+            btn = page.locator('[data-fk="push"]')
+            if self.kind == "mobile":
+                expect(btn).to_be_visible()  # en el cel es la opción principal, arriba del QR
+                box_btn, box_qr = btn.bounding_box(), page.locator(".qrbox").bounding_box()
+                assert box_btn["y"] < box_qr["y"], "el botón debe ir antes del QR en móvil"
+            else:
+                expect(btn).to_be_hidden()  # en escritorio el QR es lo principal; la push va en "¿Prefieres…?"
+                page.locator(".push__alt > summary").click()
+                expect(btn).to_be_visible()
+            # Recordatorio por WhatsApp desde la vista de pago
+            page.wait_for_timeout(600)
+            page.locator('[data-fk="remind"]').click()
+            txt = self.last_wa_text(page)
+            assert "Beto R." in txt and person["phone"] not in txt, txt
+            btn.click()
+            msg = page.locator(".push__msg")
+            expect(msg).to_contain_text("Abre la app de tu banco")
+            expect(msg).to_contain_text("••" + person["phone"][-4:])
+            pushes = self.dev("/dev/pushes", {})["pushes"]
+            assert pushes and pushes[-1]["last4"] == person["phone"][-4:]
+            if self.kind == "mobile":
+                self.shot(page, "06b-pagar-desde-este-cel", full=False)
+            expect(page.locator(".waiting--paid")).to_contain_text("Pagada", timeout=20000)
+            page.wait_for_url(re.compile(rf"#/t/{tid}$"), timeout=10000)
+        finally:
+            self.dev("/dev/autopay", {"charge": True, "push": True})
+
     def pay(self, page, tid, n, *, shoot=True, qr_check=False):
         page.goto(f"{self.base}#/t/{tid}")
         btn = page.get_by_role("link", name=re.compile("Pagar mi cuota"))
@@ -198,8 +264,8 @@ def flow(run: Run):
     expect(row).to_contain_text("Rastreo")
     run.shot(friends[0], "07b-libro-fila-verde")
 
-    # Beto paga → ronda fondeada
-    run.pay(friends[1], tid, 1, shoot=False)
+    # Beto paga "desde este cel" (push CoDi → webhook codi.pn.payment_received) → ronda fondeada
+    run.pay_push(friends[1], tid, 1, PEOPLE[2], others_paid=["Ana G."])
 
     recv = org.get_by_role("button", name=re.compile("Recibí"))
     expect(recv).to_be_visible(timeout=15000)

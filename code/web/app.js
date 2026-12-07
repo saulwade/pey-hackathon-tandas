@@ -82,6 +82,8 @@
     door: 'M14 4h5v16h-5M10 8l4 4-4 4M14 12H3',
     flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
     play: 'M7 5l12 7-12 7z',
+    phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',
+    chat: 'M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z',
   };
   function icon(name, cls) {
     return s('svg', { viewBox: '0 0 24 24', class: cls || null, 'aria-hidden': 'true', focusable: 'false' },
@@ -281,6 +283,10 @@
     pey_bank_account_failed: 'No pudimos registrar tu CLABE en CoDi. Revisa que sea correcta y que tu banco opere CoDi.',
     pey_not_configured: 'El servicio de cobros no está configurado todavía.',
     pey_verify_failed: 'No pudimos confirmar el pago con CoDi. Lo reintentaremos solos.',
+    mode_not_allowed: 'Las tandas solo pueden cobrar directo a la CLABE de quien recibe cada ronda.',
+    push_in_doubt: 'No supimos si tu banco recibió la solicitud anterior. Revisa tu app del banco o paga con el QR.',
+    pey_push_failed: 'CoDi no pudo mandar la solicitud a tu celular (tu banco quizá no la recibe). Paga con el QR.',
+    push_not_available: 'No tenemos tu celular para mandarte la solicitud. Paga con el QR.',
   };
   const DETAIL_OK = new Set(['tanda_not_full', 'accounts_not_active', 'bad_max_members']);
   function humanError(err) {
@@ -444,6 +450,26 @@
   const validId = (id) => typeof id === 'string' && /^[\w-]{1,64}$/.test(id);
   function shareLink(tid) {
     return `${location.origin}${location.pathname}${location.search}#/t/${encodeURIComponent(tid)}`;
+  }
+  const IS_PHONE = !!(window.matchMedia && (window.matchMedia('(max-width: 720px)').matches || window.matchMedia('(hover: none) and (pointer: coarse)').matches));
+
+  // Mensaje "¿Quién falta?" para el grupo: SOLO nombres abreviados públicos (los del libro) y el link. Nunca teléfonos.
+  function missingMessage(tid, t, r) {
+    const pend = (r.contributions || []).filter((c) => c.status !== 'paid').sort((a, b) => a.slot - b.slot);
+    const head = `Tanda "${t.name || ''}" · ronda ${r.round}` + (r.recipient ? ` (recibe #${r.recipient.slot} ${r.recipient.name})` : '');
+    const link = shareLink(tid);
+    if (!pend.length) return `${head}: ¡ya pagaron todos!\nLibro público: ${link}`;
+    const who = pend.map((c) => `• #${c.slot} ${c.name || ''}`.trim()).join('\n');
+    return `${head}${r.dueDate ? `, vence ${fmtDay(r.dueDate)}` : ''}.\n` +
+      `Falta${pend.length === 1 ? '' : 'n'} de pagar su cuota de ${money(t.contributionMxn)}:\n${who}\n` +
+      `Paga con CoDi desde la app (el dinero va directo a quien recibe): ${link}`;
+  }
+  async function shareToWhatsApp(text) {
+    if (IS_PHONE && navigator.share) {
+      try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const w = window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    if (!w) copyText(text, 'Mensaje copiado. Pégalo en tu grupo de WhatsApp.');
   }
 
   // ======================================================================= Piezas reutilizables
@@ -612,7 +638,7 @@
     const previewTxt = h('span');
     const previewAmt = h('b', { class: 'money' });
     const preview = h('div', { class: 'preview', 'aria-live': 'polite' }, previewTxt, previewAmt);
-    const freqName = 'c-freq', modeName = 'c-mode';
+    const freqName = 'c-freq';
 
     function update() {
       const amt = Number(amountIn.value) || 0;
@@ -638,14 +664,8 @@
           h('button', { type: 'button', 'aria-label': 'Una persona menos', onclick: step(-1), text: '−' }), membersIn,
           h('button', { type: 'button', 'aria-label': 'Una persona más', onclick: step(1), text: '+' })),
         h('p', { class: 'hint', id: 'c-members-hint', text: 'De 3 a 30. Hay tantas rondas como integrantes: a cada quien le toca recibir una vez.' })),
-      h('fieldset', null, h('legend', { class: 'legend', text: '¿A dónde llega cada cuota?' }),
-        h('div', { class: 'choice' },
-          h('label', null, h('input', { type: 'radio', name: modeName, value: 'direct', checked: true }),
-            h('span', null, h('b', null, 'Directo a la CLABE de quien recibe', h('span', { class: 'tag-rec', text: 'Recomendado' })),
-              h('small', { text: 'Nadie toca el dinero: cada QR CoDi deposita en la cuenta de quien le toca esa ronda. Cada integrante registra su CLABE (activarla puede tardar hasta 5 días hábiles).' }))),
-          h('label', null, h('input', { type: 'radio', name: modeName, value: 'collector' }),
-            h('span', null, h('b', { text: 'Cuenta concentradora (plan B)' }),
-              h('small', { text: 'Las cuotas llegan a una sola cuenta y se entregan después. Útil para empezar hoy mientras se activan las CLABEs; la CLABE es opcional.' }))))),
+      notice('info', 'Cada cuota llega directo a la CLABE de quien recibe',
+        'Nadie toca el dinero: cada pago CoDi deposita en la cuenta de quien le toca esa ronda. Cada integrante registra su CLABE (activarla puede tardar hasta 5 días hábiles).'),
       preview, errBox, submit);
 
     async function onSubmit(e) {
@@ -661,7 +681,7 @@
       const body = {
         name, contributionMxn: amount, maxMembers: members,
         frequency: form.querySelector(`input[name="${freqName}"]:checked`).value,
-        mode: form.querySelector(`input[name="${modeName}"]:checked`).value,
+        mode: 'direct', // único modo: no concentramos pagos de terceros
       };
       submit.disabled = true; submit.textContent = 'Creando…';
       try {
@@ -715,7 +735,7 @@
             h('a', { class: 'btn btn--primary', href: `#/t/${encodeURIComponent(tid)}`, text: 'Ver el libro público' })));
         return;
       }
-      const direct = t.mode !== 'collector';
+      const direct = true; // todas las tandas cobran directo a la CLABE de quien recibe
       const errBox = h('div', { 'aria-live': 'polite' });
       const nameIn = h('input', { class: 'input', id: 'j-name', autocomplete: 'name', maxlength: '60', required: true, placeholder: 'Ej. Ana Gómez', 'aria-describedby': 'j-name-hint j-name-err' });
       const phoneIn = h('input', { class: 'input input--mono', id: 'j-phone', type: 'tel', inputmode: 'numeric', autocomplete: 'tel-national', maxlength: '14', required: true, placeholder: '55 1234 5678', 'aria-describedby': 'j-phone-hint j-phone-err' });
@@ -888,7 +908,7 @@
       // --- Tarjeta principal
       const head = h('div', { class: 'card tcard' },
         h('div', { class: 'tcard__top' },
-          h('div', { class: 'row' }, chip(tandaState(t)), h('span', { class: 'chip chip--neutral', text: t.mode === 'collector' ? 'Cuenta concentradora' : 'Directo a CLABE' })),
+          h('div', { class: 'row' }, chip(tandaState(t)), h('span', { class: 'chip chip--neutral', text: 'Directo a CLABE' })),
           h('h1', { text: t.name || 'Tanda' }),
           h('div', { class: 'tcard__meta' },
             h('span', null, h('b', { class: 'money', text: money(t.contributionMxn) }), ' por persona'),
@@ -948,7 +968,7 @@
       return h('div', { class: 'card me' },
         h('span', { class: 'avatar', 'aria-hidden': 'true', text: initials(me.name) }),
         h('div', null, h('b', { text: `Tú: ${me.name || ''}` }), h('div', { class: 'small muted', text: parts.join(' · ') }),
-          me.bankStatus && t.mode !== 'collector' && me.bankStatus !== 'ACTIVE' && t.status === 'open'
+          me.bankStatus && me.bankStatus !== 'ACTIVE' && t.status === 'open'
             ? h('div', { class: 'small', style: { color: 'var(--amber)' }, text: 'Tu CLABE se está activando en CoDi.' }) : null));
     }
 
@@ -960,7 +980,7 @@
       for (let i = 1; i <= t.maxMembers; i++) {
         const m = bySlot[i];
         if (m) {
-          const acct = t.mode === 'collector' ? null : m.accountStatus === 'ACTIVE' ? 'CLABE activa' : m.accountStatus === 'ERROR' ? 'CLABE con error' : 'CLABE en activación';
+          const acct = m.accountStatus === 'ACTIVE' ? 'CLABE activa' : m.accountStatus === 'ERROR' ? 'CLABE con error' : 'CLABE en activación';
           slots.push(h('div', { class: 'slot' }, h('span', { class: 'avatar', 'aria-hidden': 'true', text: String(i) }),
             h('span', null, h('b', { text: m.name + (me && me.slot === i ? ' (tú)' : '') }), acct ? h('small', { text: acct }) : null)));
         } else {
@@ -986,7 +1006,7 @@
       ];
       if (!full) blocks.push(h('div', { class: 'field', style: { 'margin-top': '16px' } }, h('label', { for: 'share-link', text: 'Invita con este link' }), h('div', { class: 'share' }, linkIn, shareBtn)));
       if (me && me.isOrganizer) {
-        const pending = t.mode !== 'collector' ? members.filter((m) => m.accountStatus !== 'ACTIVE') : [];
+        const pending = members.filter((m) => m.accountStatus !== 'ACTIVE');
         if (full && pending.length) blocks.push(h('div', { style: { 'margin-top': '14px' } }, notice('warn', 'CLABEs en activación', `Faltan ${pending.length} CLABE(s) por activarse en CoDi (hasta 5 días hábiles). Podrás iniciar cuando estén listas.`)));
       }
       return h('div', { class: 'card' }, blocks);
@@ -1009,7 +1029,11 @@
         r.status === 'disputed' ? h('div', { style: { 'margin-top': '12px' } }, notice('warn', 'Ronda en disputa', 'Quien recibe reportó un problema. Platíquenlo en el grupo; los pagos y sus claves de rastreo quedan aquí como evidencia.')) : null,
         h('ul', { class: 'list', style: { 'margin-top': '10px' }, 'aria-label': `Cuotas de la ronda ${r.round}` },
           contribs.map((c) => contribItem(c, r, me, flash.has(`${r.round}:${c.slot}`)))),
-        h('p', { class: 'small muted', style: { 'margin-top': '10px' }, text: `#${r.recipient.slot} ${r.recipient.name} recibe esta ronda y no paga cuota.` }));
+        h('p', { class: 'small muted', style: { 'margin-top': '10px' }, text: `#${r.recipient.slot} ${r.recipient.name} recibe esta ronda y no paga cuota.` }),
+        r.status === 'collecting' && paidN < contribs.length
+          ? h('button', { class: 'btn btn--sm', type: 'button', 'data-fk': 'who-missing', style: { 'margin-top': '12px' }, onclick: () => shareToWhatsApp(missingMessage(tid, t, r)) },
+            icon('chat'), '¿Quién falta? Avisar por WhatsApp')
+          : null);
     }
 
     function historyCard(hist, t, me) {
@@ -1098,6 +1122,7 @@
         round_disputed: [`Ronda ${d.round} en disputa`, 'ev-dispute'],
         tanda_completed: ['Tanda completada', 'ev-funded'],
         reminder_sent: [`Recordatorio CoDi al lugar ${slot}`, ''],
+        push_sent: [`Solicitud de cobro CoDi al celular del lugar ${slot}`, ''],
         payment_mismatch: [`Pago con monto distinto en la ronda ${d.round}`, 'ev-dispute'],
         bank_account_status: [`CLABE del lugar ${slot}: ${d.status === 'ACTIVE' ? 'activa' : String(d.status || '').toLowerCase()}`, ''],
       };
@@ -1195,7 +1220,7 @@
     const base = `#/t/${encodeURIComponent(tid)}`;
     const me = getMe(tid);
     const wrap = h('section', { class: 'view' });
-    let destroyed = false, poll = null, tick = null, leave = null;
+    let destroyed = false, poll = null, tick = null, leave = null, pushTick = null, lastLedger = null;
     if (!me) {
       wrap.append(backLink(base, 'Volver al libro'),
         emptyState('Primero únete a la tanda', 'Para pagar una cuota necesitas abrir la tanda desde el celular con el que te uniste.', h('a', { class: 'btn btn--primary', href: base, text: 'Ver la tanda' })));
@@ -1305,6 +1330,61 @@
       renderCharge(d);
     }
 
+    // "Pagar desde este cel": Pey manda una solicitud de cobro CoDi al celular REGISTRADO (el servidor no acepta otro número).
+    const pushMsg = h('div', { class: 'push__msg', 'aria-live': 'polite' });
+    const pushBtn = h('button', {
+      class: `btn ${IS_PHONE ? 'btn--primary btn--lg' : 'btn--sm'} btn--block`, type: 'button', 'data-fk': 'push', onclick: () => sendPush(),
+    }, icon('phone'), 'Pagar desde este cel');
+    const pushBox = h('div', { class: `push${IS_PHONE ? ' push--main' : ''}` },
+      pushBtn,
+      h('p', { class: 'small muted push__hint', text: 'Te llega una solicitud de cobro CoDi a la app de tu banco. No llega en todos los bancos: si no te llega, usa el QR.' }),
+      pushMsg);
+    async function sendPush() {
+      pushBtn.disabled = true;
+      pushMsg.replaceChildren(h('p', { class: 'small muted', text: 'Enviando la solicitud a tu celular…' }));
+      try {
+        await ensureFreshToken(tid);
+        const r = await api(`/tandas/${encodeURIComponent(tid)}/rounds/${n}/push`, { method: 'POST', body: {}, auth: getMe(tid) });
+        absorbToken(tid, r);
+        if (destroyed) return;
+        const last4 = String(r.phoneLast4 || '').replace(/\D/g, '').slice(-4);
+        pushMsg.replaceChildren(notice('ok', 'Abre la app de tu banco',
+          `Te llegó una solicitud de cobro CoDi de ${money(r.amountMxn)} a tu número ••${last4}. Si no te llega en 1 minuto, usa el QR o pídele a alguien que lo escanee.`));
+        announce(`Solicitud de cobro enviada a tu número terminado en ${last4}.`);
+        coolDown(60);
+        if (poll) poll.now();
+      } catch (err) {
+        if (destroyed) return;
+        if (err.code === 'already_paid') { if (poll) poll.now(); pushMsg.replaceChildren(errorBox(err)); return; }
+        pushMsg.replaceChildren(errorBox(err));
+        coolDown(err.retryAfter || 0);
+      }
+    }
+    function coolDown(secs) {
+      clearInterval(pushTick);
+      let left = Math.max(0, Math.ceil(secs));
+      const label = (txt) => pushBtn.replaceChildren(icon('phone'), txt);
+      const paint = () => {
+        pushBtn.disabled = left > 0;
+        label(left > 0 ? `Volver a enviar en ${left} s` : 'Volver a enviar a mi cel');
+      };
+      paint();
+      if (left > 0) pushTick = setInterval(() => { left--; paint(); if (left <= 0 || destroyed) clearInterval(pushTick); }, 1000);
+    }
+
+    async function remindGroup(btn) {
+      btn.disabled = true;
+      try {
+        const led = lastLedger || await api(`/tandas/${encodeURIComponent(tid)}`);
+        const r = (led.rounds || []).find((x) => x.round === n);
+        if (r) await shareToWhatsApp(missingMessage(tid, led.tanda || {}, r));
+      } catch (err) {
+        toast(humanError(err).text, 'err');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
     function renderCharge(d) {
       let recipientName = '';
       let roundObj = null;
@@ -1319,9 +1399,13 @@
           h('div', { class: 'pay__amount money', text: money(d.amountMxn) }),
           toLine,
           d.simulated ? h('span', null, h('span', { class: 'sim', text: 'Modo desarrollo: el pago se simula' })) : null,
+          IS_PHONE ? pushBox : null,
+          IS_PHONE ? h('p', { class: 'push__or', text: 'o escanea este QR desde otro celular' }) : null,
           qrbox,
           h('div', null, timer),
-          status),
+          status,
+          IS_PHONE ? null : h('details', { class: 'push__alt' },
+            h('summary', { class: 'btn btn--ghost btn--sm', text: '¿Prefieres que te llegue el cobro a tu celular?' }), pushBox)),
         h('div', { class: 'card' },
           h('h2', { text: 'Cómo pagar', style: { 'margin-bottom': '14px' } }),
           h('ol', { class: 'howto' },
@@ -1333,7 +1417,11 @@
             h('div', { class: 'stack', style: { 'margin-top': '10px' } },
               h('p', { class: 'small muted', text: 'Toma captura del QR y ábrela desde la opción "Escanear desde imagen" de tu app, o copia el código CoDi.' }),
               qrString ? h('div', { class: 'qrtext', text: qrString }) : null,
-              qrString ? h('button', { class: 'btn btn--sm', type: 'button', onclick: () => copyText(qrString, 'Código CoDi copiado') }, icon('copy'), 'Copiar código CoDi') : null))));
+              qrString ? h('button', { class: 'btn btn--sm', type: 'button', onclick: () => copyText(qrString, 'Código CoDi copiado') }, icon('copy'), 'Copiar código CoDi') : null))),
+        h('div', { class: 'card stack' },
+          h('h2', { text: '¿Alguien más no ha pagado?' }),
+          h('p', { class: 'small muted', text: 'Manda al grupo quién falta con el link de la tanda. Solo van nombres abreviados, nunca teléfonos.' }),
+          h('button', { class: 'btn btn--sm btn--block', type: 'button', 'data-fk': 'remind', onclick: (e) => remindGroup(e.currentTarget) }, icon('chat'), 'Mandar recordatorio por WhatsApp')));
       wrap.replaceChildren(backLink(base, 'Volver al libro'), body);
       const h1 = h('h1', { class: 'sr-only', text: `Pagar mi cuota de la ronda ${n}` });
       wrap.prepend(h1);
@@ -1353,6 +1441,7 @@
       // Polling al libro hasta ver la cuota pagada
       poll = poller(async () => {
         const led = await api(`/tandas/${encodeURIComponent(tid)}`);
+        lastLedger = led;
         const r = (led.rounds || []).find((x) => x.round === n);
         if (!r) return;
         roundObj = r;
@@ -1379,6 +1468,9 @@
     function paid(c, r) {
       if (poll) poll.stop();
       clearInterval(tick);
+      clearInterval(pushTick);
+      pushBox.hidden = true;
+      body.querySelectorAll('.push__or, .push__alt').forEach((x) => { x.hidden = true; });
       sessionStorage.removeItem(cacheKey);
       // Un QR CoDi puede pagarse varias veces mientras no venza: lo ocultamos en cuanto se registra el pago.
       qrbox.className = 'qrbox qrbox--paid';
@@ -1409,7 +1501,7 @@
     start(false);
     return {
       el: wrap, title: `Pagar ronda ${n} · Tanda Clara`,
-      destroy() { destroyed = true; if (poll) poll.stop(); clearInterval(tick); clearTimeout(leave); },
+      destroy() { destroyed = true; if (poll) poll.stop(); clearInterval(tick); clearInterval(pushTick); clearTimeout(leave); },
     };
   }
 
