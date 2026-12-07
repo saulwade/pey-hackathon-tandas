@@ -6,6 +6,11 @@ Pagar el QR desde tu app bancaria para ver el webhook llegar (el $0.01 no se dev
 """
 import argparse, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _env import load_env  # noqa: E402
+load_env()
+if not os.environ.get("PEY_API_KEY"):
+    sys.exit("Falta PEY_API_KEY: pégala en code/backend/.env")
 from tanda_core.pey_client import PeyClient
 
 ap = argparse.ArgumentParser()

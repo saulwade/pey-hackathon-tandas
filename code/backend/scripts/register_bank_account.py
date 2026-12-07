@@ -4,6 +4,11 @@
   PEY_API_KEY=... python3 scripts/register_bank_account.py --status BANK_ACCOUNT_ID"""
 import argparse, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _env import load_env  # noqa: E402
+load_env()
+if not os.environ.get("PEY_API_KEY"):
+    sys.exit("Falta PEY_API_KEY: pégala en code/backend/.env")
 from tanda_core.pey_client import PeyClient
 
 ap = argparse.ArgumentParser()
