@@ -1,0 +1,48 @@
+# WordPress + WooCommerce local para probar el plugin (solo desarrollo; contraseñas de BD locales y desechables).
+# Uso: ver code/bounty-woocommerce/dev/setup_wp.sh y docs/09-bounties.md
+name: pey-codi-wp
+services:
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wp
+      MARIADB_PASSWORD: ${WP_DB_PASSWORD:-solo-local}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes: [db:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      retries: 40
+  wordpress:
+    image: wordpress:6-php8.2-apache
+    depends_on: { db: { condition: service_healthy } }
+    ports: ["127.0.0.1:8889:80"]
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wp
+      WORDPRESS_DB_PASSWORD: ${WP_DB_PASSWORD:-solo-local}
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DEBUG: "1"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - wp:/var/www/html
+      - ../pey-codi-gateway:/var/www/html/wp-content/plugins/pey-codi-gateway:ro
+  cli:
+    image: wordpress:cli-php8.2
+    profiles: [cli]
+    user: "33:33"
+    depends_on: [wordpress]
+    environment:
+      WP_CLI_PHP_ARGS: "-d memory_limit=512M"
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wp
+      WORDPRESS_DB_PASSWORD: ${WP_DB_PASSWORD:-solo-local}
+      WORDPRESS_DB_NAME: wordpress
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - wp:/var/www/html
+      - ../pey-codi-gateway:/var/www/html/wp-content/plugins/pey-codi-gateway:ro
+volumes:
+  db: {}
+  wp: {}
