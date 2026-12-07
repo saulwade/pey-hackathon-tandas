@@ -97,3 +97,11 @@ B lo escribe/consulta en `DynamoRepo` y crea el índice en la tabla de moto (con
 - Módulos nuevos (B): `tanda_core/validation.py`, `tanda_core/security.py` (tokens + RateLimiter), `tanda_core/logs.py` (`log(event, level, **campos)` JSON a stdout con enmascarado de teléfonos/CLABEs/tokens/llaves; `LOG_LEVEL`), `tanda_core/peyfields.py` (**único lugar** donde se leen campos de Pey; si A cambia nombres, se ajusta ahí).
 - Pey sin idempotency key: si `create_qr` da `PeyUnknownOutcome`, la cuota queda en `charge_unknown_at` y durante 60 s el cobro responde 503 `charge_in_doubt` sin llamar a Pey; después se permite un QR nuevo (el anterior nadie lo vio). Si ya había un QR conocido, antes de crear otro se concilia con `list_qr_transactions` (solo `PAID` cuenta) y, si ya se pagó, responde 409 `already_paid`.
 - Pagos: un QR puede pagarse varias veces → la cuota se acredita una sola vez (escritura condicional); un segundo pago queda como evento `double_payment` (para devolución fuera de la app). Mismo `transactionId` en otra cuota → `duplicate_other`.
+
+### Cambios de E (contrato /orders, v0.2.0 del plugin)
+- `POST /orders` `{amountMxn (número o "123.45", >0, ≤50000, máx 2 decimales), reference [A-Za-z0-9._:#/-]{1,60}, description? ≤120}` → 201 nueva · 200 `reused:true` (misma tienda+referencia+monto y vigente) · 409 `reference_conflict`/`order_in_progress` · 400 `bad_amount|bad_reference|bad_description|bad_body` · 502 `pey_charge_failed|pey_unknown_outcome`.
+- Cuerpo: `{orderId, reference, status, amountMxn, amountCents, currency:"MXN", createdAt, expiresAt, paidAt, trackingKey, anomalies[{kind, amountCents, paidAt}], qrId, qrString, qrImage, expiresInSeconds}`.
+- `GET /orders/{id}`: igual sin `qr*`; concilia con Pey si `pending`/`expired`.
+- `GET /orders?status=pending|paid|expired|paid_late&from=&to=&limit=1..100&cursor=` → `{orders, count, nextCursor}`.
+- Estados: `pending → paid` (PAID por monto exacto dentro de vigencia+120 s) · `expired` · `paid_late` (pago real confirmado fuera de vigencia). Pagos extra → `anomalies`.
+- Ítems: `ORDER#<oid>/META`, `STORE#<id>/ORDER#<ts>#<oid>`, `STOREREF#<id>#<ref>/META`. Solo Get/Query/PutItem condicional.

@@ -86,7 +86,9 @@ jobs:
             php -l "$f" || status=1
           done < <(find code/bounty-woocommerce -name '*.php' -not -path '*/vendor/*' -print0)
           exit $status
+      - name: pruebas PHP del plugin (sin dependencias)
+        run: php code/bounty-woocommerce/tests/run.php
       - name: shellcheck + bash -n
         run: |
           bash -n scripts/deploy.sh
-          shellcheck scripts/*.sh
+          shellcheck scripts/*.sh code/bounty-woocommerce/dev/setup_wp.sh
