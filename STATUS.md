@@ -10,7 +10,7 @@
 | **Suite completa: 426 passed, 1 skipped** | `make test` tras el último merge |
 | Front móvil-primero (vanilla JS, CSP, sin `innerHTML`, QR propio, auto-refresh, a11y) | Playwright móvil+escritorio contra el backend real en memoria (`code/web/dev/e2e_test.py`), 35 capturas en `docs/screenshots/` |
 | CDK: GSI1, IAM mínimo (sin Scan ni comodines), 9 alarmas, logs 14 d, web S3+CloudFront OAC opcional | `cdk synth` sin credenciales (default y `web=true`) + 12 tests de síntesis |
-| Makefile, `scripts/deploy.sh`, CI (pytest, synth, php -l, tests PHP, shellcheck; actions fijadas por SHA) | `bash -n`/shellcheck locales; CI corre al hacer push |
+| Makefile, `scripts/deploy.sh`, CI (pytest, synth, php -l, tests PHP, shellcheck; actions fijadas por SHA) | `bash -n`/shellcheck locales; **CI verde en GitHub** (pytest, synth, PHP) |
 | Plugin WooCommerce v0.2.0 (nonces, escapes, HPOS, bloques, idempotencia, monto exacto MXN) | WordPress 7.1 + WooCommerce 11.3 en Docker: e2e 18/18; `php tests/run.php` 48/48; `php -l` limpio |
 | orders_core: expiración, `paid_late`, anomalías, reporte por tienda paginado, idempotencia por referencia | pytest |
 | Textos de entrega (descripción 472/500, instrucciones 743/1000), guion 2:40, `.srt`, lista de tomas, motion re-renderizado 1080p 48.5 s | `submission/count_words.py`, ffprobe, fotogramas revisados |
@@ -19,7 +19,6 @@
 ## 🟡 Hecho pero sin verificar contra el mundo real
 - Todo lo que toca **Pey real** (QR, push, webhooks firmados reales, `GET /transaction`, registro de CLABEs). Puntos abiertos en `docs/13` (A1–A9).
 - **Despliegue en AWS** (`make deploy`, Secrets Manager, alarmas, CloudFront). Solo `synth`.
-- CI en GitHub: corre por primera vez con este push.
 - Plugin instalado desde la UI de WordPress con el zip; PHP 7.4; correos.
 - Si `GET /transaction` devuelve `metadata.externalMetadata` (la defensa G-3 depende de ello).
 
