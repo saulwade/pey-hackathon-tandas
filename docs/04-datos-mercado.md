@@ -4,7 +4,7 @@
 
 | Dato | Fuente | Confianza |
 |---|---|---|
-| Alrededor de **1 de cada 5** adultos mexicanos con ahorro informal participa en tandas (≈20%) | ENIF 2024 (INEGI/CNBV) vía prensa | Media: porcentajes varían entre notas; verifica en inegi.org.mx antes de citar un número exacto |
+| **20 % de la población adulta** (18–70 años) participa en tandas (18 % en 2021); es la 2.ª forma de ahorro informal tras guardar en casa (41 %) | CNBV, *ENIF 2024: Reporte de resultados*, p. 30, gráfica "Tenencia de ahorro informal por tipo" | **Alta: verificado en fuente oficial** (agente F, 2026-12-06) |
 | Casos de fraude de tandas reportados en Nuevo León y Coahuila (organizadores que desaparecen con el dinero) | Prensa local | Media: anécdota, no estadística nacional |
 | CoDi: infraestructura de Banxico ya masiva en cuentas, **uso real bajo** | Banxico / prensa | Verifica cifra actual |
 | KakaoBank "cuenta de grupo": **12.2 M** de usuarios | Reportes de KakaoBank | Media; sirve de analogía (el hábito grupal se digitaliza) |

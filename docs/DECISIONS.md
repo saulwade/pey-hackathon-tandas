@@ -7,3 +7,4 @@
 | 2026-12-06 | Contratos compartidos en `docs/CONTRACTS.md`; firmas públicas congeladas salvo aviso al líder. | Evitar roturas cruzadas entre agentes. |
 | 2026-12-06 | GSI `GSI1` (`gsi1pk`/`gsi1sk`) definido por el líder; B lo usa en repo/tests, D lo declara en CDK. | Reemplazar el Scan de `list_active_tandas` sin que dos agentes editen la misma pieza. |
 | 2026-12-06 | Docker Desktop estaba apagado y `php` no está instalado al arrancar; E intenta levantarlos y, si no, deja pruebas unitarias PHP / `php -l` en CI. | Limitación del entorno. |
+| 2026-12-06 | Cifra de impacto: 20 % de la población adulta participa en tandas (ENIF 2024, CNBV p. 30). Se corrige "de quienes ahorran informalmente". | Verificado en fuente oficial por agente F. |
