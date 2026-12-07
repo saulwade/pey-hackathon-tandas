@@ -8,7 +8,7 @@
 ![CoDi](https://img.shields.io/badge/CoDi-Pey%20API-e6007e?style=for-the-badge)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![AWS CDK](https://img.shields.io/badge/AWS-CDK%20%2B%20Lambda%20%2B%20DynamoDB-FF9900?style=for-the-badge&logo=amazonaws&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-447%20passed-2ea44f?style=for-the-badge&logo=pytest&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-547%20passed-2ea44f?style=for-the-badge&logo=pytest&logoColor=white)
 ![WooCommerce](https://img.shields.io/badge/WooCommerce-plugin%20CoDi-96588A?style=for-the-badge&logo=woocommerce&logoColor=white)
 ![Custodia](https://img.shields.io/badge/custodia-0%25-black?style=for-the-badge)
 

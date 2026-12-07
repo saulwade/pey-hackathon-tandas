@@ -6,7 +6,7 @@ Entregar antes del **sáb 12 dic 2026, 23:59 CDMX** (meta: enviar a las 18:00) u
 ## Estructura
 - `docs/` investigación y plan (empieza por 01, 08, 07).
 - `code/backend/tanda_core/` lógica pura (clabe, webhooks, pey_client, models, repo, service).
-- `code/backend/handlers/` Lambdas: api, webhook, reminders. `infra/` CDK Python. `scripts/` smoke/simulate/register. `tests/` pytest (447 pasan: memoria + moto + síntesis CDK + adversarias).
+- `code/backend/handlers/` Lambdas: api, webhook, reminders. `infra/` CDK Python. `scripts/` smoke/simulate/register. `tests/` pytest (547 pasan: memoria + moto + síntesis CDK + adversarias).
 - `code/backend/orders_core/` + `/orders` (bounties) · `code/bounty-woocommerce/` plugin PHP v0.2.0 (probado en WordPress+WooCommerce en Docker, e2e 18/18; ver docs/09).
 - `video/motion/` motion graphics del demo (`scenes.html` + `render.py`); plan en docs/14.
 - `code/web/` front-end estático móvil-primero (probado con Playwright contra el backend real en memoria: `code/web/dev/`).

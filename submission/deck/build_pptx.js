@@ -214,7 +214,7 @@ const TAG = "Tandas con CoDi. Sin custodia. Con evidencia.";
   ], 160, 546, 540, 96, { fontSize: T(20), color: C.muted, valign: "middle" });
   const checks = [
     ["Libro público sin datos sensibles", "Nombres abreviados y clave de rastreo. Nunca teléfonos ni CLABEs."],
-    ["447 pruebas automatizadas en verde", "En memoria, en DynamoDB simulado, síntesis CDK y casos adversarios."],
+    ["547 pruebas automatizadas en verde", "En memoria, en DynamoDB simulado, síntesis CDK y casos adversarios."],
     ["Revisión de seguridad independiente", "Todos los hallazgos de severidad alta y media, corregidos."],
     ["AWS endurecido", "Secrets Manager, WAF por IP, CSP en CloudFront, IAM mínimo, logs sin PII."],
   ];

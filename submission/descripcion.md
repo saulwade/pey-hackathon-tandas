@@ -31,7 +31,7 @@ Verificado contra Pey real: QR CoDi de $0.01 pagado desde una app bancaria, webh
 
 ## Ejecución
 
-Desplegado en AWS con CDK: Lambda en Python, API Gateway, DynamoDB, CloudFront y WAF; secretos en Secrets Manager. 447 pruebas automatizadas en verde (memoria, DynamoDB simulado, síntesis CDK y casos adversarios) y una revisión de seguridad independiente. Demo: https://d2zs3p9aqz129r.cloudfront.net
+Desplegado en AWS con CDK: Lambda en Python, API Gateway, DynamoDB, CloudFront y WAF; secretos en Secrets Manager. 547 pruebas automatizadas en verde (memoria, DynamoDB simulado, síntesis CDK y casos adversarios) y una revisión de seguridad independiente. Demo: https://d2zs3p9aqz129r.cloudfront.net
 
 ## Bounties
 

@@ -7,7 +7,13 @@
 | Backend endurecido: validación, tokens `v1` con expiración/rotación, rate limit (429), logs JSON sin PII, errores de Pey → HTTP claros, `PeyUnknownOutcome` sin reintento ciego, GSI1 sin Scan, escrituras condicionales | pytest memoria + DynamoDB (moto) (agente B) |
 | Tanda de **12 integrantes** de punta a punta (12 rondas, 132 pagos por webhook, confirmaciones, ledger sin PII) | `tests/test_b_e2e.py` |
 | Revisión de seguridad independiente: 6 fallas corregidas (secretos fail-open, ruteo de webhook, metadata cruzada, etc.) | `tests/test_g_adversarial.py` (94 casos), `docs/15-revision-seguridad.md` |
-| **Suite completa: 447 passed, 1 skipped** | `make test` tras el último merge |
+| **Suite completa: 547 passed, 1 skipped** | `make test` tras integrar CORE, PITCH, WORDPRESS y SHOPIFY (7 dic) |
+| **Cumplimiento §7:** sin modo `collector` (API → 400 `mode_not_allowed`, front sin la opción); el dinero nunca pasa por una cuenta del proyecto. Correo a legal@pey.mx enviado (texto exacto en `submission/correo-legal-pey.md`) | pytest + revisión de textos (cero menciones de collector en `submission/` y `video/`) |
+| "Pagar desde este cel" (push CoDi, cooldown 600 s, 3/10 min), "¿Quién falta?" y recordatorio por WhatsApp (solo nombres abreviados) | pytest (`test_core_push.py`) + Playwright móvil/escritorio |
+| Bounty WordPress: plugin v0.3.0 + **tienda pública en WordPress Playground** (blueprint, $0, sin servidor), referencia con clave por sitio | `php tests/run.php` 54/54, e2e Docker 18/18, blueprint probado en Chrome contra el API real (401 con token falso) |
+| `/orders` endurecido para tiendas `demo-*` (tope $1, 30/10 min por tienda, 10 por IP, sin listado) | pytest |
+| Bounty Shopify: `shopify_core`, Lambda `ShopifyFn` opcional (`-c shopify=true`), extensión con `<s-qr-code>` | pytest (58 nuevas) + `cdk synth` 3 variantes |
+| Deck de 8 láminas (`submission/deck/`: pptx + html), textos de entrega sin collector, guion de 2:56 | `count_words.py`: descripción 481/500, instrucciones 918/1000 |
 | Pendientes de seguridad cerrados (7 dic): G-7 vigencia del token = toda la tanda + "Reenviar acceso" del organizador · G-8 WAF por IP · G-13 CSP como cabecera en CloudFront · CI en Node 24 | pytest + `cdk synth` + Playwright (paso nuevo de recuperación) |
 | Front móvil-primero (vanilla JS, CSP, sin `innerHTML`, QR propio, auto-refresh, a11y) | Playwright móvil+escritorio contra el backend real en memoria (`code/web/dev/e2e_test.py`), 36 capturas en `docs/screenshots/` |
 | CDK: GSI1, IAM mínimo (sin Scan ni comodines), 9 alarmas, logs 14 d, web S3+CloudFront OAC opcional | `cdk synth` sin credenciales (default y `web=true`) + 12 tests de síntesis |
@@ -18,84 +24,39 @@
 | Cifra ENIF verificada: 20 % de adultos participa en tandas (ENIF 2024, CNBV, p. 30) | PDF oficial CNBV |
 
 ## 🟡 Hecho pero sin verificar contra el mundo real
-- **Ya verificado contra Pey real (7 dic):** API key, QR de $0.01 pagado desde app bancaria, webhook `codi.qr.payment_received` firmado recibido y verificado en AWS, `GET /transaction` = PAID. Falta: push CoDi, registro de CLABE por API, una tanda completa con celulares reales.
-- Hallazgo real: `GET /transaction` **no** trae nuestra `externalMetadata`; sí trae `payableType: API_CODI_QR` + `payableId` = id del QR. Ahora cada pago se amarra a su QR por `payableId` (tandas y órdenes). Su `metadata` incluye la CLABE de quien paga: nunca se guarda ni se loguea.
-- **Despliegue en AWS** (`make deploy`, Secrets Manager, alarmas, CloudFront). Solo `synth`.
-- Plugin instalado desde la UI de WordPress con el zip; PHP 7.4; correos.
+- **Verificado contra Pey real (7 dic):** API key, QR de $0.01 pagado desde app bancaria, webhook firmado recibido y verificado en AWS, `GET /transaction` = PAID. Cada pago se amarra a su QR por `payableId` (Pey no devuelve nuestra `externalMetadata`).
+- **Push CoDi ("Pagar desde este cel") no probado con Pey real.** No sabemos qué `payableType` trae una transacción de push ni si llega a todos los bancos. El QR sigue visible como alternativa.
+- **Tienda WordPress Playground:** falta un cobro real ($0.10) desde el enlace; Safari sin probar.
+- **Shopify:** sin tienda real todavía (ver pasos abajo); `<s-qr-code>` con un `qrString` CoDi largo y el nombre del método manual sin verificar.
+- Tanda completa con 3 celulares reales: pendiente (jueves).
 
-## 🔴 Bloqueado (necesita a Saul)
-- API key de Pey, CLABEs activas (hasta 5 días hábiles), credenciales AWS, respuesta del organizador.
+## 🚀 Desplegado
+- AWS `us-east-1`, plan gratuito (US$100 de crédito, sin cobros a la tarjeta). Login con `aws login`.
+- App: https://d2zs3p9aqz129r.cloudfront.net · tope por cobro: **$1 MXN** (`max_amount=1`). Secretos: `PEY_API_KEY`, `PEY_WEBHOOK_SECRET`, `APP_SECRET` cargados.
+- Redesplegado el 7 dic con CORE + endurecimiento de `/orders` (Shopify **no** desplegado: falta la tienda).
+- URLs exactas: `code/backend/infra/cdk.out/outputs.json` (no se sube a git).
 
-## Pendientes conocidos (no bloquean la demo)
-Ninguno de seguridad abierto (ver `docs/15`). Aceptados para el demo: G-9 a G-12. El WAF cuesta ~US$6/mes: si la cuenta es personal y quieres $0, despliega con `-c waf=false`.
+## 🧑‍💻 PENDIENTES DE SAUL (en orden)
+1. **Leer la respuesta de legal@pey.mx** cuando llegue. Si confirman, cita la respuesta en la entrega; si piden ajustes, avísame.
+2. **Portal del hackatón (https://pey.build/portal):** en comentarios del proyecto menciona que participas en los bounties **WordPress/WooCommerce** y **Shopify** (lo pidió Ramón de Pey en Discord).
+3. **Integrantes:** llena `[INTEGRANTES]` / correo de contacto en `submission/integrantes.md`, lámina 8 del deck y `video/motion/scenes.html`.
+4. **Shopify (si quieres ese bounty, ~1 h):** crear cuenta de Shopify Partners/Dev Dashboard y una tienda de desarrollo en MXN → seguir `code/bounty-shopify/README.md` (pasos 2–10). Cuando tengas la tienda, me dices el subdominio y yo despliego con `-c shopify=true`.
+5. **Tienda WordPress:** probar el enlace de Playground y comprar el Café de olla de $0.10 (`code/bounty-woocommerce/DEMO.md`). Yo genero el enlace.
+6. **Jueves 10 en la noche:** tanda real con 3 celulares (QR y "Pagar desde este cel") y grabación. Antes súbele el tope: `make deploy MAX_AMOUNT=50` (o el monto de la cuota de prueba).
+7. **Viernes:** voz en off (`video/guion-voz.md`), llenar los `[CONFIRMAR…]` de `submission/` (liga, tiempo, banco del push, URL del video) y correr `python3 submission/count_words.py`.
+8. **Enviar el viernes** (cierre: sáb 12 dic 23:59 CDMX).
+9. Preguntas al organizador (opcional): `submission/preguntas-organizador.md`.
 
----
+## Pendientes técnicos conocidos (no bloquean)
+- Seguridad: ninguno abierto (ver `docs/15`); aceptados G-9 a G-12. WAF ~US$6–11/mes (cubierto por créditos).
+- El token de la tienda `demo-playground` es público por diseño (va dentro del enlace); mitigado con tope $1 y límites por IP/tienda.
+- EC2 para WordPress queda como plan B en `docs/DECISIONS.md` si Playground falla con el jurado.
 
-## 🚀 Desplegado (7 dic 2026)
-- AWS `us-east-1`, plan gratuito (US$100 de crédito, sin cobros a la tarjeta). Login con `aws login` (sin llaves permanentes).
-- App: https://d2zs3p9aqz129r.cloudfront.net · API `/health` OK · tope por cobro: **$1 MXN** (`max_amount=1`).
-- Secretos: `PEY_API_KEY` y `APP_SECRET` cargados; **falta `PEY_WEBHOOK_SECRET`** (crear webhook en Pey → pegar `whsec_` en `code/backend/.env` → `make secrets`).
-- URLs exactas (API, webhook): `code/backend/infra/cdk.out/outputs.json` (no se sube a git).
-
-## 🧑‍💻 NECESITA HUMANO (Saul, en este orden)
-
-### 🔗 Links (dónde iniciar sesión / crear cuentas)
+## 🔗 Links
 | Para qué | Link |
 |---|---|
-| Pey: crear perfil | https://portal.pey.mx |
-| Pey: cuenta de pago CoDi (Finanzas) | https://portal.pey.mx/finance |
-| Pey: API key y webhook (Desarrollador) | https://portal.pey.mx/developers |
-| Pey: tutorial API key (incluye la CLABE de prueba que se activa al instante) | https://docs.pey.mx/docs/tutorials/getting-started/create-an-api-key/ |
-| Pey: tutorial webhooks (1 webhook por API key) | https://docs.pey.mx/docs/tutorials/getting-started/set-up-webhooks/ |
-| Hackatón: registro y premios | https://pey.build · https://pey.build/prizes |
-| AWS: crear cuenta | https://signin.aws.amazon.com/signup?request_type=register |
-| AWS: llaves de acceso para `aws configure` (IAM) | https://console.aws.amazon.com/iam/home#/security_credentials |
-| AWS: alerta de presupuesto | https://console.aws.amazon.com/billing/home#/budgets |
-| AWS CLI (instalar) | https://aws.amazon.com/cli/ |
-| GitHub: ocultar tu correo | https://github.com/settings/emails |
+| Pey: panel / Finanzas / Desarrollador | https://portal.pey.mx · https://portal.pey.mx/finance · https://portal.pey.mx/developers |
+| Hackatón: portal y premios | https://pey.build/portal · https://pey.build/prizes |
+| Shopify: Dev Dashboard / Partners | https://dev.shopify.com/dashboard · https://www.shopify.com/partners |
+| AWS: consola y presupuesto | https://console.aws.amazon.com · https://console.aws.amazon.com/billing/home#/budgets |
 | Repo y CI | https://github.com/saulwade/pey-hackathon-tandas · https://github.com/saulwade/pey-hackathon-tandas/actions |
-
-### 1. API key de Pey + registrar mínimo 3 CLABEs — **HOY/lunes a primera hora**
-Carga la llave sin que quede en el historial ni en archivos:
-```bash
-cd code/backend && read -rs PEY_API_KEY && export PEY_API_KEY
-```
-Una vez por integrante (nombre legal y CLABE reales; tarda hasta 5 días hábiles):
-```bash
-python3 scripts/register_bank_account.py --alias Saul --name "NOMBRE LEGAL COMPLETO" --clabe 000000000000000000
-```
-Guarda el `id` que devuelve y consulta el estado:
-```bash
-python3 scripts/register_bank_account.py --status BANK_ACCOUNT_ID
-```
-Si no llegan a `ACTIVE` el jueves → demo en modo `collector` (dilo con honestidad en el video).
-
-### 2. AWS + deploy + secretos + webhook
-```bash
-aws configure
-```
-```bash
-make venv && make test
-```
-```bash
-make deploy-guided
-```
-El script despliega, pide `PEY_API_KEY`, `PEY_WEBHOOK_SECRET` y `APP_SECRET` (o lo genera aleatorio) con entrada oculta. Luego en el panel de Pey crea el webhook apuntando a la `WebhookUrl` impresa, copia el `whsec_...` y vuelve a cargar el secreto (paso 7 del script). Mientras pruebas: `make deploy MAX_AMOUNT=1`. Confirma el correo de alarmas de SNS si pusiste `ALARM_EMAIL`. Runbook: `docs/06-arquitectura.md`.
-
-### 3. Smoke real con $0.01 (no se devuelve)
-```bash
-cd code/backend && read -rs PEY_API_KEY && export PEY_API_KEY
-```
-```bash
-python3 scripts/smoke_pey.py --yes --poll 120
-```
-Paga el QR desde tu app bancaria; confirma que llega el webhook (`aws logs tail <WebhookFnLogGroup> --since 15m`, ver docs/06) y anota qué trae `GET /transaction` (¿`metadata.externalMetadata`? ¿`datePaid` en segundos?). Repite con `--bank-account-id ID` cuando haya CLABE `ACTIVE`.
-
-### 4. Preguntas al organizador
-Texto listo para copiar: [`submission/preguntas-organizador.md`](submission/preguntas-organizador.md).
-
-### 5. Grabación (jueves 10 en la noche) y voz en off (viernes)
-Tomas: [`video/lista-de-tomas.md`](video/lista-de-tomas.md) · guion: [`video/guion-voz.md`](video/guion-voz.md) · subtítulos: [`video/subtitulos.srt`](video/subtitulos.srt). Llena `[URL DEL DEMO]` e `[INTEGRANTES]` en `video/motion/scenes.html` y re-renderiza. Luego llena todos los `[CONFIRMAR…]` de `submission/` y corre `python3 submission/count_words.py`.
-
-### 6. Privacidad del repo (decisión tuya)
-Hecho para lo nuevo: este repo ya tiene `git config --local user.email` = tu correo `noreply` de GitHub, así que los commits desde el 7 dic ya no muestran tu correo. Los commits anteriores sí lo muestran; borrarlo de ahí exige reescribir el historial y `push --force` (no lo hice). Activa también "Keep my email addresses private" en https://github.com/settings/emails.
