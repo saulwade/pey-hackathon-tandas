@@ -9,8 +9,8 @@ Límite: 1000 palabras. -->
 ## 1. Ligas
 
 - **Demo público:** https://d2zs3p9aqz129r.cloudfront.net
-- **Video (≤ 3 min):** [CONFIRMAR: URL DEL VIDEO EN YOUTUBE, NO LISTADO]
-- **Código:** [CONFIRMAR: URL DEL REPOSITORIO]
+- **Video (≤ 3 min):** [CONFIRMAR TRAS GRABACIÓN DEL JUEVES: URL DEL VIDEO EN YOUTUBE, NO LISTADO]
+- **Código:** https://github.com/saulwade/pey-hackathon-tandas
 - **Pitch deck:** `submission/deck/index.html` en el repositorio (también en `.pptx`).
 
 Funciona en el navegador del celular o de la computadora; no hay que instalar nada ni crear cuenta.
@@ -97,4 +97,4 @@ Infraestructura (opcional, sin desplegar): `cd code/backend/infra && cdk synth` 
 
 ## 9. Contacto
 
-Si algo no carga, escríbannos: [CONFIRMAR: CORREO DE CONTACTO].
+Si algo no carga, escríbannos: [CONFIRMAR CON INTEGRANTES: CORREO DE CONTACTO].
