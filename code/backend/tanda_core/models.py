@@ -19,7 +19,7 @@ CONTRIB_PENDING, CONTRIB_PAID, CONTRIB_MISMATCH = "pending", "paid", "mismatch"
 BANK_PENDING, BANK_PROCESSING, BANK_ACTIVE, BANK_ERROR = "PENDING", "PROCESSING", "ACTIVE", "ERROR"
 
 FREQUENCIES = ("weekly", "biweekly", "monthly")
-MODES = ("direct", "collector")
+MODES = ("direct", "collector")  # collector: solo tests (TandaService(allow_collector=True)); prohibido para usuarios
 
 
 def to_cents(pesos: Any) -> int:
@@ -38,7 +38,7 @@ class Tanda:
     contribution_cents: int
     frequency: str
     max_members: int
-    mode: str  # direct = cada cuota va a la CLABE de quien le toca | collector = todo a la cuenta de la API key
+    mode: str  # direct = cada cuota va a la CLABE de quien le toca (único permitido) | collector = solo tests
     status: str
     code3: int  # prefijo numérico (3 dígitos) para numRef
     created_at: int
@@ -94,6 +94,8 @@ class Contribution:
     last_reminder_at: Optional[int] = None
     charge_unknown_at: Optional[int] = None  # Pey no respondió al crear el QR (resultado desconocido)
     past_qr_ids: list = field(default_factory=list)  # QRs anteriores de esta cuota (aún pagables); máx. 10
+    push_sent_at: Optional[int] = None  # última notificación CoDi "Pagar desde este cel" enviada
+    push_unknown_at: Optional[int] = None  # Pey no respondió al enviar la push (pudo haber llegado)
 
 
 @dataclass

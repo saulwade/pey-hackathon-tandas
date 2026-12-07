@@ -26,7 +26,7 @@ class Clock:
 def env(repo, fake):
     clock = Clock(T0)
     ids = (f"id{i:04d}" for i in itertools.count(1))
-    svc = TandaService(repo, fake, clock=clock, id_factory=lambda: next(ids))
+    svc = TandaService(repo, fake, clock=clock, id_factory=lambda: next(ids), allow_collector=True)
     wiring.set_service(svc, {"PEY_API_KEY": "k", "PEY_WEBHOOK_SECRET": SECRET, "APP_SECRET": APP})
     yield svc, clock
     wiring.set_service(None, None)

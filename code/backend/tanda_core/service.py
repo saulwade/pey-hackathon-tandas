@@ -2,7 +2,9 @@
 
 Principios (ver docs/05 y docs/10):
   1. Nunca custodiamos dinero. Modo `direct`: cada cuota se cobra con CoDi (vía Pey) a la CLABE registrada de
-     quien le toca recibir esa ronda (bankAccountId). Modo `collector`: todo a la cuenta de la API key.
+     quien le toca recibir esa ronda (bankAccountId). Es el ÚNICO modo para usuarios: las reglas del hackatón (§7)
+     prohíben concentrar pagos de terceros. El modo `collector` (todo a la cuenta de la API key) solo existe detrás de
+     `TandaService(allow_collector=True)` para pruebas internas; producción (handlers/wiring.py) lo deja apagado.
   2. El webhook es una SEÑAL; la API de Pey (GET /transaction/{id}) es la fuente de verdad antes de marcar pagado.
   3. Idempotencia y carreras: webhook-id, claim único de transactionId y escrituras CONDICIONALES de
      contribución (no pisar una cuota pagada) y de ronda (transiciones collecting->funded->closed una sola vez).
@@ -37,6 +39,8 @@ MIN_MEMBERS = v.MIN_MEMBERS
 CHARGE_EXPIRATION_SECONDS = 3600  # QR de cuota: 1 h (regenerable). Vigencia máxima de Pey: sin verificar.
 REMINDER_COOLDOWN_SECONDS = 24 * 3600
 UNKNOWN_OUTCOME_COOLDOWN_SECONDS = 60  # tras un timeout de Pey al crear QR, esperar antes de crear otro
+PUSH_EXPIRATION_SECONDS = 600  # notificación CoDi "Pagar desde este cel": 10 min (mínimo de Pey: 360 s)
+PUSH_UNKNOWN_COOLDOWN_SECONDS = PUSH_EXPIRATION_SECONDS  # la push en duda pudo llegar: no mandar otra mientras viva
 START_DATE_MAX_PAST_DAYS = 31
 START_DATE_MAX_FUTURE_DAYS = 366
 RECONCILE_MAX_PAGES = 5
@@ -140,8 +144,11 @@ class TandaService:
         clock: Callable[[], float] = time.time,
         id_factory: Callable[[], str] = lambda: secrets.token_hex(5),
         verify_with_api: bool = True,
+        allow_collector: bool = False,
     ):
         self.repo = repo
+        # Solo tests: el modo collector concentra pagos y está prohibido para usuarios (ver docstring del módulo).
+        self.allow_collector = allow_collector is True
         self.pey = pey
         self.clock = clock
         self.new_id = id_factory
@@ -181,6 +188,10 @@ class TandaService:
         frequency = _check(v.choice, frequency, FREQUENCIES, "bad_frequency", "Frecuencia")
         max_members = _check(v.max_members, max_members)
         mode = _check(v.choice, mode, MODES, "bad_mode", "Modo")
+        if mode != "direct" and not self.allow_collector:
+            raise TandaError("mode_not_allowed",
+                             "Solo se permiten tandas directas: cada cuota llega a la CLABE de quien recibe la ronda. "
+                             "No concentramos pagos de terceros en una cuenta.", http_status=400)
         if not (isinstance(grace_days, int) and 0 <= grace_days <= 7):
             raise TandaError("bad_grace_days", "Días de gracia entre 0 y 7")
         t = Tanda(
@@ -355,19 +366,15 @@ class TandaService:
         return out
 
     # ----------------------------------------------------------------- cobros
-    def create_charge(self, tanda_id: str, round_no: int, member_id: str, *, generate_image: bool = True) -> dict:
-        """Crea el QR CoDi de la cuota de `member_id` hacia quien recibe la ronda.
-
-        Sin idempotency key en Pey: si un intento previo quedó en resultado desconocido, durante
-        UNKNOWN_OUTCOME_COOLDOWN_SECONDS respondemos 503 en vez de crear otro QR. Si ya había un QR conocido,
-        antes de crear otro conciliamos por GET (list_qr_transactions) por si ya se pagó.
-        """
+    def _payable(self, tanda_id: str, round_no, member_id: str):
+        """Validaciones comunes a QR y push: ronda cobrando, cuota no pagada (concilia QRs previos), no receptor,
+        sin cobro QR en duda y CLABE de quien recibe activa. Devuelve (tanda, ronda, contribución, pagador, receptor, bank_id)."""
         t = self._tanda(tanda_id)
         round_no = _check(v.round_number, round_no)
         r = self.repo.get_round(tanda_id, round_no)
         c = self.repo.get_contribution(tanda_id, round_no, member_id)
         if not r or not c:
-            raise TandaError("contribution_not_found")
+            raise TandaError("contribution_not_found")  # incluye a quien recibe (no tiene cuota que pagar)
         if r.status != ROUND_COLLECTING:
             raise TandaError("round_not_collecting", http_status=409)
         if c.status == CONTRIB_PAID:
@@ -385,11 +392,25 @@ class TandaService:
                              http_status=503, retry_after=wait)
         payer = self.repo.get_member(tanda_id, member_id)
         recipient = self.repo.get_member(tanda_id, r.recipient_member_id)
+        if not payer or not recipient or payer.id == recipient.id and not t.recipient_pays_self:
+            raise TandaError("contribution_not_found")
         bank_id = None
         if t.mode == "direct":
             if recipient.bank_status != BANK_ACTIVE:
                 raise TandaError("recipient_account_not_active", "La CLABE de quien recibe aún no está activa en CoDi", http_status=409)
             bank_id = recipient.bank_account_id
+        elif not self.allow_collector:
+            raise TandaError("mode_not_allowed", "Esta tanda no cobra directo a la CLABE de quien recibe.", http_status=409)
+        return t, round_no, c, payer, recipient, bank_id
+
+    def create_charge(self, tanda_id: str, round_no: int, member_id: str, *, generate_image: bool = True) -> dict:
+        """Crea el QR CoDi de la cuota de `member_id` hacia quien recibe la ronda.
+
+        Sin idempotency key en Pey: si un intento previo quedó en resultado desconocido, durante
+        UNKNOWN_OUTCOME_COOLDOWN_SECONDS respondemos 503 en vez de crear otro QR. Si ya había un QR conocido,
+        antes de crear otro conciliamos por GET (list_qr_transactions) por si ya se pagó.
+        """
+        t, round_no, c, payer, recipient, bank_id = self._payable(tanda_id, round_no, member_id)
         try:
             res = self._need_pey().create_qr(
                 to_pesos(c.expected_cents),
@@ -422,6 +443,45 @@ class TandaService:
                 "amountMxn": to_pesos(c.expected_cents), "expiresInSeconds": CHARGE_EXPIRATION_SECONDS,
                 "expiresAt": c.qr_created_at + CHARGE_EXPIRATION_SECONDS,
                 "recipientSlot": recipient.slot, "numRef": self.num_ref(t, round_no, payer.slot)}
+
+    def send_push(self, tanda_id: str, round_no: int, member_id: str) -> dict:
+        """"Pagar desde este cel": notificación de cobro CoDi (POST /codi/pn) al celular REGISTRADO de `member_id`.
+
+        Nunca a un número que venga en la petición. Mismo destino y metadata que el QR (bankAccountId de quien
+        recibe; {tandaId, round, memberId, slot, kind:"cuota"}) para que `codi.pn.payment_received` acredite igual.
+        La notificación NO llega a todos los bancos: el QR sigue siendo la alternativa. Sin idempotency key: si Pey
+        no responde, la push pudo llegar; durante PUSH_UNKNOWN_COOLDOWN_SECONDS no se manda otra (503 push_in_doubt).
+        Respuesta sin PII: solo los últimos 4 dígitos del celular.
+        """
+        t, round_no, c, payer, recipient, bank_id = self._payable(tanda_id, round_no, member_id)
+        if c.push_unknown_at and self._now() - c.push_unknown_at < PUSH_UNKNOWN_COOLDOWN_SECONDS:
+            wait = PUSH_UNKNOWN_COOLDOWN_SECONDS - (self._now() - c.push_unknown_at)
+            raise TandaError("push_in_doubt", "No supimos si tu banco recibió la notificación anterior. Revisa tu app "
+                             "del banco o paga con el QR.", http_status=503, retry_after=wait)
+        if not payer.phone:
+            raise TandaError("push_not_available", "No tenemos un celular registrado para enviarte el cobro.", http_status=409)
+        try:
+            self._need_pey().create_push(
+                to_pesos(c.expected_cents), payer.phone,
+                concept=f"Tanda {t.name}"[:40],
+                expiration=PUSH_EXPIRATION_SECONDS,
+                num_ref=self.num_ref(t, round_no, payer.slot),
+                bank_account_id=bank_id,
+                metadata={"tandaId": tanda_id, "round": round_no, "memberId": member_id, "slot": payer.slot, "kind": "cuota"},
+            )
+        except PeyUnknownOutcome as exc:
+            c.push_unknown_at = self._now()
+            self.repo.put_contribution(c, unless_status=CONTRIB_PAID)
+            self._event(tanda_id, "push_unknown_outcome", round=round_no, slot=payer.slot)
+            raise pey_error_to_tanda(exc, op="create_push", rejected_code="pey_push_failed") from exc
+        except (PeyError, ValueError) as exc:
+            raise pey_error_to_tanda(exc, op="create_push", rejected_code="pey_push_failed") from exc
+        c.push_sent_at, c.push_unknown_at = self._now(), None
+        self.repo.put_contribution(c, unless_status=CONTRIB_PAID)
+        self._event(tanda_id, "push_sent", round=round_no, slot=payer.slot)
+        log("push_sent", tanda=tanda_id, round=round_no, slot=payer.slot)
+        return {"sent": True, "phoneLast4": payer.phone[-4:], "amountMxn": to_pesos(c.expected_cents),
+                "expiresInSeconds": PUSH_EXPIRATION_SECONDS}
 
     # --------------------------------------------------------------- webhooks
     def handle_webhook(self, headers: dict, raw_body: bytes | str, secret: str, *, now: Optional[float] = None) -> dict:
@@ -631,6 +691,8 @@ class TandaService:
             r = self.repo.get_round(t.id, t.current_round)
             if not r or r.status != ROUND_COLLECTING:
                 continue
+            if t.mode != "direct" and not self.allow_collector:
+                continue  # nunca cobrar a una cuenta concentradora fuera de pruebas
             if date.fromisoformat(r.due_date) - today > timedelta(days=1):
                 continue
             recipient = self.repo.get_member(t.id, r.recipient_member_id)

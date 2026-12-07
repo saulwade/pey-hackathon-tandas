@@ -12,7 +12,9 @@ Uso:
 Simulación de pagos (solo en este servidor de desarrollo):
   * --autopay N  : N segundos después de cada POST .../charge llega un webhook firmado "codi.qr.payment_received"
                    (0 = desactivado). Pasa por TandaService.handle_webhook (firma, verificación con GET /transaction).
-  * POST /dev/pay {"tandaId", "round", "memberId"}  : paga ya la cuota indicada.
+  * --autopay también aplica a POST .../push ("Pagar desde este cel"): llega "codi.pn.payment_received".
+  * POST /dev/autopay {"charge": bool, "push": bool} : activa/desactiva el autopago por QR o por push.
+  * POST /dev/pay {"tandaId", "round", "memberId", "kind": "qr"|"pn"}  : paga ya la cuota indicada.
   * POST /dev/bank-status {"status": "ACTIVE"|"PENDING"|...} : estado con que Pey "registra" las CLABEs nuevas.
 
 Nada de esto toca dinero real. Requiere solo la stdlib (y lo que ya importa el backend: boto3 no se usa aquí,
@@ -101,6 +103,7 @@ class DevPey:
         self.bank_status = "ACTIVE"  # en real tarda hasta 5 días hábiles; aquí se activa al momento
         self.transactions: dict[str, dict] = {}
         self.qrs: dict[str, dict] = {}
+        self.pushes: list[dict] = []  # solo últimos 4 dígitos: ni el mock guarda teléfonos completos
         self.qr_image = "none"  # "none": como Pey cuando no manda imagen (el front dibuja el QR) | "sample"
 
     def register_bank_account(self, alias, name, clabe, **kw):
@@ -118,6 +121,7 @@ class DevPey:
                 "qrImage": sample_qr_png(qr_string) if kw.get("generate_image") and self.qr_image == "sample" else None}
 
     def create_push(self, amount, phone, **kw):
+        self.pushes.append({"amount": amount, "last4": str(phone)[-4:], "metadata": kw.get("metadata") or {}})
         return {"transactionId": f"PUSHDEV{next(self.counter)}", "codiId": "0" * 20}
 
     def get_transaction(self, tx_id):
@@ -133,7 +137,7 @@ SERVICE = TandaService(InMemoryRepo(), PEY)
 wiring.set_service(SERVICE, {"APP_SECRET": APP_SECRET, "PEY_API_KEY": "", "PEY_WEBHOOK_SECRET": WEBHOOK_SECRET})
 
 
-def simulate_payment(tanda_id: str, rnd: int, member_id: str) -> dict:
+def simulate_payment(tanda_id: str, rnd: int, member_id: str, kind: str = "qr") -> dict:
     """Envía al servicio un webhook firmado como lo haría Pey y deja la transacción consultable (status PAID)."""
     with LOCK:
         c = SERVICE.repo.get_contribution(tanda_id, rnd, member_id)
@@ -143,13 +147,18 @@ def simulate_payment(tanda_id: str, rnd: int, member_id: str) -> dict:
         tx_id = "TXDEV" + secrets.token_hex(6).upper()
         tracking = "CODI" + time.strftime("%y%m%d") + secrets.token_hex(5).upper()
         now = int(time.time())
-        PEY.transactions[tx_id] = {"id": tx_id, "status": "PAID", "amount": amount, "datePaid": now, "qrId": c.qr_id}
-        body = json.dumps({
-            "amount": amount, "transactionId": tx_id, "type": "codi.qr.payment_received", "datePaid": now,
-            "concept": "Tanda", "codiQrId": c.qr_id or "",
+        is_pn = kind == "pn"
+        PEY.transactions[tx_id] = {"id": tx_id, "status": "PAID", "amount": amount, "datePaid": now,
+                                   "qrId": None if is_pn else c.qr_id}
+        event = {
+            "amount": amount, "transactionId": tx_id, "datePaid": now, "concept": "Tanda",
+            "type": "codi.pn.payment_received" if is_pn else "codi.qr.payment_received",
             "metadata": {"trackingKey": tracking,
                          "externalMetadata": {"tandaId": tanda_id, "round": str(rnd), "memberId": member_id}},
-        })
+        }
+        if not is_pn:
+            event["codiQrId"] = c.qr_id or ""  # solo los pagos de QR traen codiQrId
+        body = json.dumps(event)
         mid = f"msg_{tx_id}"
         headers = {"webhook-id": mid, "webhook-timestamp": str(now),
                    "webhook-signature": webhooks.sign(WEBHOOK_SECRET, mid, now, body)}
@@ -163,6 +172,7 @@ API_PREFIXES = ("/health", "/tandas", "/orders")
 class Handler(SimpleHTTPRequestHandler):
     server_version = "TandaClaraDev/1.0"
     autopay = 5.0
+    autopay_kinds = {"charge": True, "push": True}
 
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=str(WEB_DIR), **kw)
@@ -209,10 +219,13 @@ class Handler(SimpleHTTPRequestHandler):
         if method == "POST" and res["statusCode"] == 200 and path.endswith("/charge"):
             payload["simulated"] = True  # campo extra SOLO del mock: el front muestra "Modo desarrollo"
         self._send_json(res["statusCode"], payload, res.get("headers"))
-        if method == "POST" and res["statusCode"] == 200 and path.endswith("/charge") and self.autopay > 0:
-            parts = path.strip("/").split("/")  # tandas/{id}/rounds/{n}/charge
+        action = path.rsplit("/", 1)[-1]
+        if (method == "POST" and res["statusCode"] == 200 and action in ("charge", "push") and self.autopay > 0
+                and self.autopay_kinds.get(action)):
+            parts = path.strip("/").split("/")  # tandas/{id}/rounds/{n}/charge|push
             mid = {k.lower(): v for k, v in self.headers.items()}.get("x-member-id", "")
-            t = threading.Timer(self.autopay, simulate_payment, args=(parts[1], int(parts[3]), mid))
+            kind = "pn" if action == "push" else "qr"
+            t = threading.Timer(self.autopay, simulate_payment, args=(parts[1], int(parts[3]), mid, kind))
             t.daemon = True
             t.start()
 
@@ -233,7 +246,16 @@ class Handler(SimpleHTTPRequestHandler):
         path = urlsplit(self.path).path.rstrip("/") or "/"
         if path == "/dev/pay":
             d = json.loads(self._body() or "{}")
-            return self._send_json(200, simulate_payment(d.get("tandaId", ""), int(d.get("round", 0)), d.get("memberId", "")))
+            return self._send_json(200, simulate_payment(d.get("tandaId", ""), int(d.get("round", 0)), d.get("memberId", ""),
+                                                         "pn" if d.get("kind") == "pn" else "qr"))
+        if path == "/dev/autopay":
+            d = json.loads(self._body() or "{}")
+            for k in ("charge", "push"):
+                if k in d:
+                    Handler.autopay_kinds[k] = bool(d[k])
+            return self._send_json(200, dict(Handler.autopay_kinds))
+        if path == "/dev/pushes":
+            return self._send_json(200, {"pushes": PEY.pushes})
         if path == "/dev/bank-status":
             d = json.loads(self._body() or "{}")
             PEY.bank_status = str(d.get("status", "ACTIVE"))

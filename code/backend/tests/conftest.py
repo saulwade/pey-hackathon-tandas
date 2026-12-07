@@ -95,4 +95,5 @@ def fake():
 @pytest.fixture
 def svc(repo, fake):
     ids = (f"id{i:04d}" for i in itertools.count(1))
-    return TandaService(repo, fake, id_factory=lambda: next(ids))
+    # allow_collector=True SOLO en tests (hay pruebas viejas con tandas collector); producción lo tiene apagado.
+    return TandaService(repo, fake, id_factory=lambda: next(ids), allow_collector=True)

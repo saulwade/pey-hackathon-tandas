@@ -9,6 +9,7 @@
   POST /tandas/{id}/slots/{n}/recover                    -> [organizador] reemite el acceso de quien está en el lugar n
   POST /tandas/{id}/start                                -> [organizador] inicia (requiere CLABEs ACTIVE)
   POST /tandas/{id}/rounds/{n}/charge                    -> [miembro] genera su QR de cuota
+  POST /tandas/{id}/rounds/{n}/push                      -> [miembro] cobro CoDi a SU celular registrado ("Pagar desde este cel")
   POST /tandas/{id}/rounds/{n}/confirm                   -> [receptor] confirma "recibí"
   POST /tandas/{id}/rounds/{n}/dispute                   -> [receptor] reporta problema
 
@@ -168,13 +169,16 @@ def _route(event, method: str, path: str, svc, secret: str, limiter: RateLimiter
         t = svc.start_tanda(tid, start_date=body.get("startDate"),
                             allow_pending_accounts=body.get("allowPendingAccounts") is True)
         return _resp(200, {"status": t.status, "currentRound": t.current_round})
-    m = re.fullmatch(rf"/tandas/({_ID})/rounds/(\d{{1,3}})/(charge|confirm|dispute)", path)
+    m = re.fullmatch(rf"/tandas/({_ID})/rounds/(\d{{1,3}})/(charge|push|confirm|dispute)", path)
     if m and method == "POST":
         tid, n, action = m.group(1), int(m.group(2)), m.group(3)
         mid = _auth(event, svc, limiter, secret, tid)
         if action == "charge":
             limiter.hit("charge_member", f"{tid}:{mid}")
             return _resp(200, svc.create_charge(tid, n, mid))
+        if action == "push":
+            limiter.hit("push_member", f"{tid}:{mid}")
+            return _resp(200, svc.send_push(tid, n, mid))  # el celular sale del registro, nunca del cuerpo
         if action == "confirm":
             r = svc.confirm_receipt(tid, n, mid)
             return _resp(200, {"round": r.number, "status": r.status})
