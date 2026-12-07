@@ -5,7 +5,7 @@
 ## Condiciones para que funcione
 1. **Jueves 10 a medianoche: código congelado** y flujo real probado (un pago real de $1 con webhook).
 2. **Graba las capturas de pantalla reales el jueves en la noche** (o viernes temprano): el cobro CoDi en vivo es lo que más pesa en el criterio CoDi/Pey (30%). El motion graphics explica; la grabación **prueba**.
-3. Si las CLABEs no se activan: demo en modo `collector` y dilo con honestidad en el video ("la liquidación directa a CLABE individual está implementada; en el demo usamos la cuenta del equipo").
+3. Si las CLABEs de los integrantes no se activan: usa la CLABE de prueba de Pey (`012180015826225713`) o la de un integrante ya `ACTIVE`. **Nunca** concentres pagos en una cuenta del equipo (Reglas §7).
 4. Reserva el sábado solo para exportar, subir y llenar el formulario. No grabes nada nuevo el sábado.
 
 ## Kit de motion incluido (`video/motion/`)

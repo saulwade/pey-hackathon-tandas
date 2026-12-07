@@ -38,7 +38,7 @@ Pero toda tanda tiene el mismo **jefe final** 👹: *el tandero que guarda el di
 
 | 🕹️ Mecánica | Qué pasa |
 |---|---|
-| 🎯 **QR CoDi con `bankAccountId`** | El QR de tu cuota liquida **directo a la cuenta del receptor de la ronda** (modo `direct`). Plan B: modo `collector`. |
+| 🎯 **QR CoDi con `bankAccountId`** | El QR de tu cuota liquida **directo a la cuenta del receptor de la ronda** (modo `direct`). Sin concentración: el dinero nunca pasa por una cuenta del proyecto. |
 | 🛡️ **Webhook firmado** | Standard Webhooks verificado sobre el **cuerpo crudo**, ±5 min, y luego **confirmado con `GET /transaction/{id}`** antes de acreditar. |
 | 🔁 **Anti-doble-golpe** | Un `transactionId` solo acredita **una** cuota; webhooks repetidos = `duplicate`; escrituras condicionales en DynamoDB. |
 | 📖 **Libro público (el marcador)** | Quién pagó, cuándo y con qué clave de rastreo. **Sin teléfonos, sin CLABEs, nombres abreviados.** |

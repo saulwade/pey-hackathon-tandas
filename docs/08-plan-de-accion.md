@@ -1,7 +1,7 @@
 # 08 · Plan de acción (6 días: dom 6 dic → sáb 12 dic 23:59)
 
 ## 🚨 Riesgo crítico: activación de CLABE
-Pey tarda **hasta 5 días hábiles**. Si registras el lunes 7 → peor caso viernes 11 (justo). **Registra HOY/lunes a primera hora**. Plan B: modo `collector` (todo a la cuenta de la API key) y/o la CLABE de prueba `012180015826225713` para la demo.
+Pey tarda **hasta 5 días hábiles**. Si registras el lunes 7 → peor caso viernes 11 (justo). **Registra HOY/lunes a primera hora**. Plan B: la CLABE de prueba `012180015826225713` para la demo. *(Actualizado 7 dic: el modo `collector` se eliminó por las Reglas §7; las menciones de abajo son históricas.)*
 
 **Versión 4 + 1 + 1:** construir lun 7 → jue 10; **vie 11 = demo/video con motion graphics** (ver doc 14); sáb 12 = revisar y enviar antes de las 18:00.
 

@@ -26,7 +26,7 @@ Entregar antes del **sáb 12 dic 2026, 23:59 CDMX** (meta: enviar a las 18:00) u
 8. Español neutro de México en toda la UI y textos. El usuario se llama "Saul" (sin acento).
 
 ## Riesgos conocidos
-- CLABEs de Pey tardan hasta 5 días hábiles → modo `collector` como plan B.
-- No ejecutado contra Pey ni AWS reales: **lo primero es `smoke_pey.py` y `cdk deploy`**.
+- CLABEs de Pey tardan hasta 5 días hábiles. **No hay modo `collector`** (Reglas §7: prohibida la concentración de pagos de terceros); para la demo usa la CLABE de prueba `012180015826225713` o la de un integrante ya `ACTIVE`.
+- Ya probado contra Pey real ($0.01 + webhook) y desplegado en AWS; falta verificar push CoDi y una tanda con celulares reales.
 - Ver `docs/13-preguntas-abiertas.md`, `docs/15-revision-seguridad.md` y `STATUS.md`.
 - Contratos entre módulos: `docs/CONTRACTS.md`; decisiones: `docs/DECISIONS.md`.

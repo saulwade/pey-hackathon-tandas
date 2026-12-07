@@ -20,7 +20,7 @@ En una tanda tradicional una persona (el/la "tandero/a") junta el dinero y lo en
 | Modo | Qué hace | Cuándo usarlo |
 |---|---|---|
 | `direct` | Cada integrante registra su CLABE; cuota va a la CLABE del receptor | Producto real; requiere CLABEs `ACTIVE` (hasta 5 días hábiles) |
-| `collector` | Todo cae a la cuenta de la API key; sin CLABEs por persona | **Fallback para la demo** si las CLABEs no se activan a tiempo |
+| ~~`collector`~~ | **Eliminado el 7 dic** (Reglas §7 prohíben concentrar pagos de terceros). La API responde 400 `mode_not_allowed` | Nunca |
 
 ## Reglas de negocio implementadas
 Mín. 3 integrantes · consentimiento obligatorio · lugares bloqueados al iniciar · pago por monto exacto (si difiere → `mismatch`) · un `transactionId` solo puede acreditar una cuota · solo el receptor confirma/disputa · QR expira en 1 h.

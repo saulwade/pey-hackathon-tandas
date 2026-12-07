@@ -1,24 +1,23 @@
-<!-- NOTA PARA SAUL: enviar desde el correo con el que te registraste al hackatón. Guarda la respuesta
-(es vinculante según §7 "Zonas grises") y cítala en la entrega si confirman. Cuerpo: ≤ 250 palabras. -->
+<!-- ENVIADO el 7 dic 2026 desde el Gmail de Saul a legal@pey.mx (texto exacto). Guarda la respuesta:
+según §7 "Zonas grises" es la confirmación por escrito; cítala en la entrega si confirman. -->
 
 **Para:** legal@pey.mx
-**Asunto:** Consulta §7 "Zonas grises" – Tanda Clara: dispersión directa con Cuentas Destino de integrantes
+**Asunto:** Consulta de zona gris (Reglas §7) – Proyecto "Tanda Clara", Hackatón México 2026
+**Estado:** enviado 7 dic 2026 · respuesta: _pendiente_
 
-Estimado equipo legal de Pey:
+Hola, equipo legal de pey:
 
-Soy Saul, representante del proyecto "Tanda Clara" en el Hackatón México 2026. Conforme a la sección 7, "Zonas grises", les pedimos una respuesta por escrito a lo siguiente:
+Soy Saul Wade, representante del proyecto "Tanda Clara" en el Hackatón México 2026. Conforme a la sección 7 de las Reglas ("Zonas grises"), les pido confirmar por escrito si nuestro modelo es válido antes del cierre de Postulación.
 
-**Contexto.** Tanda Clara organiza tandas (ahorro rotativo entre conocidos). En cada ronda, cada integrante paga su cuota con un QR o push CoDi generado con el `bankAccountId` de quien recibe esa ronda. El dinero va de banco a banco; la app nunca lo recibe ni lo custodia.
+Qué hace: Tanda Clara organiza tandas (ahorro rotativo entre conocidos). Cada integrante registra su propia CLABE como cuenta bancaria bajo la API key del proyecto, con su consentimiento explícito en la app. En cada ronda, la cuota de cada integrante se cobra con un QR o notificación push CoDi usando el bankAccountId de quien recibe esa ronda, así que el dinero liquida directo en la cuenta de esa persona. La app nunca recibe, concentra ni custodia fondos; solo orquesta los cobros y publica un registro de pagos sin teléfonos ni CLABEs. No hay intereses, comisiones ni préstamos.
 
-**a)** ¿Es válido que cada integrante registre su propia CLABE como Cuenta Destino bajo la API key del proyecto, con su consentimiento explícito en la app, y que cada cuota se cobre a favor de la CLABE de quien recibe esa ronda? Lo preguntamos porque la §7(c) menciona "generar cobros a favor de cuentas que no sean del titular de las Credenciales", mientras que la tabla permite "la dispersión directa a terceros". Nuestro caso es dispersión directa, sin concentración.
+Preguntas:
+1. ¿Es válido este esquema como "dispersión directa a terceros" (permitida en la tabla de la sección 7), considerando que el inciso (c) menciona "generar cobros a favor de cuentas que no sean del titular de las Credenciales"?
+2. ¿Confirman que una tanda así, sin intermediación de fondos, no se considera captación de dinero ni financiamiento colectivo?
+3. Eliminamos cualquier modo en el que los pagos se concentren en la cuenta del titular para luego repartirse. ¿Hay algún otro ajuste que debamos hacer?
 
-**b)** ¿Una tanda entre conocidos, sin intereses y sin intermediación de fondos, queda fuera de "captación de dinero / financiamiento colectivo"?
+Gracias por su tiempo. Quedo atento.
 
-**c)** Confirmamos que eliminamos cualquier modo de concentración: ningún pago pasa por una cuenta del proyecto. ¿Con esto el diseño cumple las reglas?
-
-Si algún punto no es aceptable, ajustaremos el proyecto antes del cierre. Agradezco de antemano su respuesta.
-
-Atentamente,
-Saul
+Saul Wade
 Representante del proyecto "Tanda Clara"
-Hackatón México 2026
+Demo: https://d2zs3p9aqz129r.cloudfront.net
