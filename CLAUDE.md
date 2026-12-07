@@ -6,14 +6,14 @@ Entregar antes del **sáb 12 dic 2026, 23:59 CDMX** (meta: enviar a las 18:00) u
 ## Estructura
 - `docs/` investigación y plan (empieza por 01, 08, 07).
 - `code/backend/tanda_core/` lógica pura (clabe, webhooks, pey_client, models, repo, service).
-- `code/backend/handlers/` Lambdas: api, webhook, reminders. `infra/` CDK Python. `scripts/` smoke/simulate/register. `tests/` pytest (42 pasan).
-- `code/backend/orders_core/` + `/orders` (bounties) · `code/bounty-woocommerce/` plugin PHP (sin probar en WP real).
+- `code/backend/handlers/` Lambdas: api, webhook, reminders. `infra/` CDK Python. `scripts/` smoke/simulate/register. `tests/` pytest (426 pasan: memoria + moto + síntesis CDK + adversarias).
+- `code/backend/orders_core/` + `/orders` (bounties) · `code/bounty-woocommerce/` plugin PHP v0.2.0 (probado en WordPress+WooCommerce en Docker, e2e 18/18; ver docs/09).
 - `video/motion/` motion graphics del demo (`scenes.html` + `render.py`); plan en docs/14.
-- `code/web/index.html` front-end estático **sin probar en navegador**.
+- `code/web/` front-end estático móvil-primero (probado con Playwright contra el backend real en memoria: `code/web/dev/`).
 - `prompts/` prompts por día.
 
 ## Comandos
-`cd code/backend && pip install -r requirements-dev.txt && pytest -q` · `cd infra && cdk synth` · `python3 scripts/smoke_pey.py --yes`
+`make help` (test, synth, deploy-guided, web-local, lint, zip) · `cd code/backend && pip install -r requirements-dev.txt && pytest -q` · `cd infra && cdk synth` · `python3 scripts/smoke_pey.py --yes`
 
 ## Reglas
 1. **Nunca inventes** endpoints o campos de Pey: contrasta con https://docs.pey.mx/openapi.json. Si algo no se pudo verificar, márcalo.
@@ -28,4 +28,5 @@ Entregar antes del **sáb 12 dic 2026, 23:59 CDMX** (meta: enviar a las 18:00) u
 ## Riesgos conocidos
 - CLABEs de Pey tardan hasta 5 días hábiles → modo `collector` como plan B.
 - No ejecutado contra Pey ni AWS reales: **lo primero es `smoke_pey.py` y `cdk deploy`**.
-- Ver `docs/13-preguntas-abiertas.md`.
+- Ver `docs/13-preguntas-abiertas.md`, `docs/15-revision-seguridad.md` y `STATUS.md`.
+- Contratos entre módulos: `docs/CONTRACTS.md`; decisiones: `docs/DECISIONS.md`.

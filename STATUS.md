@@ -1,2 +1,79 @@
-# STATUS — Tanda Clara (se actualiza al integrar)
-En curso: agentes A–F en paralelo (domingo 6 dic 2026, noche).
+# STATUS — Tanda Clara · 6 dic 2026 (noche)
+
+## ✅ Hecho y verificado (cómo)
+| Qué | Verificación |
+|---|---|
+| Cliente Pey contrastado con `docs.pey.mx/openapi.json` (v2026-10-20): rutas, campos, validaciones, errores, paginación `nextToken`, `qrImage` PNG base64/null, payloads de webhook | Lectura del OpenAPI + páginas de webhooks; 56 tests de cliente con transporte falso (agente A) |
+| Backend endurecido: validación, tokens `v1` con expiración/rotación, rate limit (429), logs JSON sin PII, errores de Pey → HTTP claros, `PeyUnknownOutcome` sin reintento ciego, GSI1 sin Scan, escrituras condicionales | pytest memoria + DynamoDB (moto) (agente B) |
+| Tanda de **12 integrantes** de punta a punta (12 rondas, 132 pagos por webhook, confirmaciones, ledger sin PII) | `tests/test_b_e2e.py` |
+| Revisión de seguridad independiente: 6 fallas corregidas (secretos fail-open, ruteo de webhook, metadata cruzada, etc.) | `tests/test_g_adversarial.py` (94 casos), `docs/15-revision-seguridad.md` |
+| **Suite completa: 426 passed, 1 skipped** | `make test` tras el último merge |
+| Front móvil-primero (vanilla JS, CSP, sin `innerHTML`, QR propio, auto-refresh, a11y) | Playwright móvil+escritorio contra el backend real en memoria (`code/web/dev/e2e_test.py`), 35 capturas en `docs/screenshots/` |
+| CDK: GSI1, IAM mínimo (sin Scan ni comodines), 9 alarmas, logs 14 d, web S3+CloudFront OAC opcional | `cdk synth` sin credenciales (default y `web=true`) + 12 tests de síntesis |
+| Makefile, `scripts/deploy.sh`, CI (pytest, synth, php -l, tests PHP, shellcheck; actions fijadas por SHA) | `bash -n`/shellcheck locales; CI corre al hacer push |
+| Plugin WooCommerce v0.2.0 (nonces, escapes, HPOS, bloques, idempotencia, monto exacto MXN) | WordPress 7.1 + WooCommerce 11.3 en Docker: e2e 18/18; `php tests/run.php` 48/48; `php -l` limpio |
+| orders_core: expiración, `paid_late`, anomalías, reporte por tienda paginado, idempotencia por referencia | pytest |
+| Textos de entrega (descripción 472/500, instrucciones 743/1000), guion 2:40, `.srt`, lista de tomas, motion re-renderizado 1080p 48.5 s | `submission/count_words.py`, ffprobe, fotogramas revisados |
+| Cifra ENIF verificada: 20 % de adultos participa en tandas (ENIF 2024, CNBV, p. 30) | PDF oficial CNBV |
+
+## 🟡 Hecho pero sin verificar contra el mundo real
+- Todo lo que toca **Pey real** (QR, push, webhooks firmados reales, `GET /transaction`, registro de CLABEs). Puntos abiertos en `docs/13` (A1–A9).
+- **Despliegue en AWS** (`make deploy`, Secrets Manager, alarmas, CloudFront). Solo `synth`.
+- CI en GitHub: corre por primera vez con este push.
+- Plugin instalado desde la UI de WordPress con el zip; PHP 7.4; correos.
+- Si `GET /transaction` devuelve `metadata.externalMetadata` (la defensa G-3 depende de ello).
+
+## 🔴 Bloqueado (necesita a Saul)
+- API key de Pey, CLABEs activas (hasta 5 días hábiles), credenciales AWS, respuesta del organizador.
+
+## Pendientes conocidos (no bloquean la demo)
+G-7 recuperación de acceso si vence el token (OTP / reemisión por organizador) · G-8 WAF/usage plan · G-13 CSP como header en CloudFront · el correo personal aparece como autor de los commits (ver abajo).
+
+---
+
+## 🧑‍💻 NECESITA HUMANO (Saul, en este orden)
+
+### 1. API key de Pey + registrar mínimo 3 CLABEs — **HOY/lunes a primera hora**
+Carga la llave sin que quede en el historial ni en archivos:
+```bash
+cd code/backend && read -rs PEY_API_KEY && export PEY_API_KEY
+```
+Una vez por integrante (nombre legal y CLABE reales; tarda hasta 5 días hábiles):
+```bash
+python3 scripts/register_bank_account.py --alias Saul --name "NOMBRE LEGAL COMPLETO" --clabe 000000000000000000
+```
+Guarda el `id` que devuelve y consulta el estado:
+```bash
+python3 scripts/register_bank_account.py --status BANK_ACCOUNT_ID
+```
+Si no llegan a `ACTIVE` el jueves → demo en modo `collector` (dilo con honestidad en el video).
+
+### 2. AWS + deploy + secretos + webhook
+```bash
+aws configure
+```
+```bash
+make venv && make test
+```
+```bash
+make deploy-guided
+```
+El script despliega, pide `PEY_API_KEY`, `PEY_WEBHOOK_SECRET` y genera `APP_SECRET` con entrada oculta. Luego en el panel de Pey crea el webhook apuntando a la `WebhookUrl` impresa, copia el `whsec_...` y vuelve a cargar el secreto (paso 7 del script). Mientras pruebas: `make deploy MAX_AMOUNT=1`. Confirma el correo de alarmas de SNS si pusiste `ALARM_EMAIL`. Runbook: `docs/06-arquitectura.md`.
+
+### 3. Smoke real con $0.01 (no se devuelve)
+```bash
+cd code/backend && read -rs PEY_API_KEY && export PEY_API_KEY
+```
+```bash
+python3 scripts/smoke_pey.py --yes --poll 120
+```
+Paga el QR desde tu app bancaria; confirma que llega el webhook (`make` → `aws logs tail` del WebhookFn, ver docs/06) y anota qué trae `GET /transaction` (¿`metadata.externalMetadata`? ¿`datePaid` en segundos?). Repite con `--bank-account-id ID` cuando haya CLABE `ACTIVE`.
+
+### 4. Preguntas al organizador
+Texto listo para copiar: [`submission/preguntas-organizador.md`](submission/preguntas-organizador.md).
+
+### 5. Grabación (jueves 10 en la noche) y voz en off (viernes)
+Tomas: [`video/lista-de-tomas.md`](video/lista-de-tomas.md) · guion: [`video/guion-voz.md`](video/guion-voz.md) · subtítulos: [`video/subtitulos.srt`](video/subtitulos.srt). Llena `[URL DEL DEMO]` e `[INTEGRANTES]` en `video/motion/scenes.html` y re-renderiza. Luego llena todos los `[CONFIRMAR…]` de `submission/` y corre `python3 submission/count_words.py`.
+
+### 6. Privacidad del repo (decisión tuya)
+Los commits llevan tu correo personal como autor y el repo es público. Si prefieres ocultarlo: activa "Keep my email addresses private" en GitHub y usa tu correo `@users.noreply.github.com` en `git config user.email` para los siguientes commits.
