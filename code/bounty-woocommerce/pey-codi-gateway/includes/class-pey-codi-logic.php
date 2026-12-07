@@ -1,0 +1,237 @@
+<?php
+/**
+ * Lógica pura de la pasarela (sin funciones de WordPress): se prueba con tests/run.php.
+ *
+ * @package PeyCoDiGateway
+ */
+
+if ( ! defined( 'ABSPATH' ) && ! defined( 'PEY_CODI_TESTING' ) ) {
+	exit;
+}
+
+/**
+ * Validaciones y decisiones que no dependen de WordPress.
+ */
+final class Pey_CoDi_Logic {
+
+	const STATUSES        = array( 'pending', 'paid', 'expired', 'paid_late' );
+	const LOCAL_DEV_HOSTS = array( 'localhost', '127.0.0.1', 'host.docker.internal', '::1' );
+
+	/**
+	 * Convierte un monto en pesos (texto o número) a centavos enteros sin errores de punto flotante.
+	 * Devuelve null si el monto no es válido (negativo, más de 2 decimales, no numérico).
+	 *
+	 * @param mixed $amount Monto en pesos.
+	 * @return int|null
+	 */
+	public static function to_cents( $amount ) {
+		if ( is_int( $amount ) ) {
+			return $amount >= 0 ? $amount * 100 : null;
+		}
+		if ( is_float( $amount ) ) {
+			if ( ! is_finite( $amount ) || $amount < 0 ) {
+				return null;
+			}
+			$amount = sprintf( '%.2f', $amount );
+		}
+		if ( ! is_string( $amount ) ) {
+			return null;
+		}
+		$amount = trim( $amount );
+		if ( ! preg_match( '/^(\d{1,9})(?:\.(\d{1,2}))?$/', $amount, $m ) ) {
+			return null;
+		}
+		$dec = isset( $m[2] ) ? str_pad( $m[2], 2, '0' ) : '00';
+		return (int) $m[1] * 100 + (int) $dec;
+	}
+
+	/**
+	 * Formatea centavos como texto decimal "123.45" (lo que se envía al backend).
+	 *
+	 * @param int $cents Centavos.
+	 * @return string
+	 */
+	public static function cents_to_decimal( $cents ) {
+		$cents = (int) $cents;
+		return intdiv( $cents, 100 ) . '.' . str_pad( (string) ( $cents % 100 ), 2, '0', STR_PAD_LEFT );
+	}
+
+	/**
+	 * Normaliza la URL del backend. Exige https, salvo en modo desarrollo con host local.
+	 *
+	 * @param string $url      URL capturada.
+	 * @param bool   $dev_mode Modo desarrollo.
+	 * @return string URL sin diagonal final, o '' si no es válida.
+	 */
+	public static function normalize_api_base( $url, $dev_mode = false ) {
+		$url = trim( (string) $url );
+		if ( '' === $url || strlen( $url ) > 300 || preg_match( '/[\s<>"\']/', $url ) ) {
+			return '';
+		}
+		$p = parse_url( $url );
+		if ( ! is_array( $p ) || empty( $p['scheme'] ) || empty( $p['host'] ) || isset( $p['user'] ) || isset( $p['pass'] )
+			|| isset( $p['query'] ) || isset( $p['fragment'] ) ) {
+			return '';
+		}
+		$scheme = strtolower( $p['scheme'] );
+		$host   = strtolower( trim( $p['host'], '[]' ) );
+		if ( 'https' !== $scheme && ! ( 'http' === $scheme && $dev_mode && in_array( $host, self::LOCAL_DEV_HOSTS, true ) ) ) {
+			return '';
+		}
+		return rtrim( $url, '/' );
+	}
+
+	/**
+	 * ¿Es un Store ID válido? (mismo patrón que el backend).
+	 *
+	 * @param string $id Store ID.
+	 * @return bool
+	 */
+	public static function valid_store_id( $id ) {
+		return is_string( $id ) && 1 === preg_match( '/^[A-Za-z0-9_-]{3,40}$/', $id );
+	}
+
+	/**
+	 * ¿Tiene forma de token de tienda? (HMAC-SHA256 en hexadecimal).
+	 *
+	 * @param string $token Token.
+	 * @return bool
+	 */
+	public static function valid_store_token( $token ) {
+		return is_string( $token ) && 1 === preg_match( '/^[a-f0-9]{64}$/', $token );
+	}
+
+	/**
+	 * ¿Es un ID de orden del backend válido?
+	 *
+	 * @param mixed $id ID.
+	 * @return bool
+	 */
+	public static function valid_backend_order_id( $id ) {
+		return is_string( $id ) && 1 === preg_match( '/^[A-Za-z0-9_-]{1,40}$/', $id );
+	}
+
+	/**
+	 * Referencia idempotente que se manda al backend: (pedido, total) = una referencia. Si el cliente regresa
+	 * y cambia el carrito, WooCommerce reutiliza el mismo pedido con otro total: entonces es otra referencia
+	 * (el backend rechazaría la misma referencia con otro monto).
+	 *
+	 * @param int $order_id ID del pedido.
+	 * @param int $cents    Total en centavos.
+	 * @return string
+	 */
+	public static function reference_for( $order_id, $cents ) {
+		return 'WC-' . (int) $order_id . '-' . (int) $cents;
+	}
+
+	/**
+	 * ¿Imagen PNG en base64 razonable? (evita inyectar cualquier cosa en el atributo src).
+	 *
+	 * @param mixed $b64 Cadena base64.
+	 * @return bool
+	 */
+	public static function valid_png_base64( $b64 ) {
+		if ( ! is_string( $b64 ) || '' === $b64 || strlen( $b64 ) > 400000 || ! preg_match( '/^[A-Za-z0-9+\/]+={0,2}$/', $b64 ) ) {
+			return false;
+		}
+		$bin = base64_decode( $b64, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+		return false !== $bin && 0 === strpos( $bin, "\x89PNG\r\n\x1a\n" );
+	}
+
+	/**
+	 * Valida la respuesta de POST /orders contra el pedido.
+	 *
+	 * @param mixed $data           JSON decodificado.
+	 * @param int   $expected_cents Total del pedido en centavos.
+	 * @return array|string Datos limpios o código de error.
+	 */
+	public static function validate_created( $data, $expected_cents ) {
+		if ( ! is_array( $data ) ) {
+			return 'invalid_response';
+		}
+		if ( ! self::valid_backend_order_id( $data['orderId'] ?? null ) ) {
+			return 'invalid_order_id';
+		}
+		$check = self::check_amount_currency( $data, $expected_cents );
+		if ( true !== $check ) {
+			return $check;
+		}
+		$status = $data['status'] ?? '';
+		if ( ! in_array( $status, self::STATUSES, true ) ) {
+			return 'invalid_status';
+		}
+		$qr = $data['qrString'] ?? '';
+		if ( ! is_string( $qr ) || '' === $qr || strlen( $qr ) > 2000 ) {
+			return 'invalid_qr';
+		}
+		$img = $data['qrImage'] ?? '';
+		return array(
+			'order_id'   => $data['orderId'],
+			'status'     => $status,
+			'qr_string'  => $qr,
+			'qr_image'   => self::valid_png_base64( $img ) ? $img : '',
+			'expires_at' => isset( $data['expiresAt'] ) && is_int( $data['expiresAt'] ) ? $data['expiresAt'] : 0,
+		);
+	}
+
+	/**
+	 * Decide qué hacer con la respuesta de GET /orders/{id}.
+	 * Solo devuelve 'paid' / 'paid_late' si el backend confirma ese estado por el total EXACTO en MXN
+	 * y para la misma orden que guardamos. Cualquier inconsistencia -> 'invalid' (no se marca nada).
+	 *
+	 * @param mixed  $data           JSON decodificado.
+	 * @param string $expected_id    ID de orden del backend guardado en el pedido.
+	 * @param int    $expected_cents Total del pedido en centavos.
+	 * @return string pending|paid|paid_late|expired|invalid
+	 */
+	public static function evaluate_status( $data, $expected_id, $expected_cents ) {
+		if ( ! is_array( $data ) || ! isset( $data['orderId'] ) || ! is_string( $expected_id ) || '' === $expected_id
+			|| ! hash_equals( $expected_id, (string) $data['orderId'] ) ) {
+			return 'invalid';
+		}
+		$status = $data['status'] ?? '';
+		if ( ! in_array( $status, self::STATUSES, true ) ) {
+			return 'invalid';
+		}
+		if ( true !== self::check_amount_currency( $data, $expected_cents ) ) {
+			return 'invalid';
+		}
+		return $status;
+	}
+
+	/**
+	 * Monto en centavos y moneda MXN deben coincidir exactamente.
+	 *
+	 * @param array $data           Respuesta.
+	 * @param int   $expected_cents Centavos esperados.
+	 * @return true|string
+	 */
+	private static function check_amount_currency( array $data, $expected_cents ) {
+		if ( ! is_int( $expected_cents ) || $expected_cents <= 0 ) {
+			return 'invalid_expected';
+		}
+		if ( 'MXN' !== ( $data['currency'] ?? null ) ) {
+			return 'invalid_currency';
+		}
+		if ( ! isset( $data['amountCents'] ) || ! is_int( $data['amountCents'] ) || $data['amountCents'] !== $expected_cents ) {
+			return 'amount_mismatch';
+		}
+		if ( isset( $data['amountMxn'] ) && self::to_cents( is_float( $data['amountMxn'] ) || is_int( $data['amountMxn'] ) ? $data['amountMxn'] : (string) $data['amountMxn'] ) !== $expected_cents ) {
+			return 'amount_mismatch';
+		}
+		return true;
+	}
+
+	/**
+	 * Clave de rastreo segura para notas (solo alfanuméricos, máx. 40).
+	 *
+	 * @param mixed $key Clave.
+	 * @return string
+	 */
+	public static function clean_tracking_key( $key ) {
+		if ( ! is_string( $key ) ) {
+			return '';
+		}
+		return substr( preg_replace( '/[^A-Za-z0-9]/', '', $key ), 0, 40 );
+	}
+}
