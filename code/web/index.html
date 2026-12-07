@@ -1,36 +1,59 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!--
+  CSP: sin scripts ni estilos en línea. Ajusta connect-src al dominio real del API al desplegar
+  (config.js -> window.TANDA_API_BASE). localhost/127.0.0.1 quedan permitidos para desarrollo.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#B0174F">
+<meta name="description" content="Tandas entre amigos donde cada cuota se paga con CoDi directo a la cuenta de quien recibe. Nadie guarda el dinero y todos ven quién ya pagó.">
 <title>Tanda Clara</title>
-<!-- STARTER SIN PROBAR EN NAVEGADOR. Edita API_BASE. Usa fetch contra la API (docs/06). -->
-<style>
- body{font:16px system-ui;margin:0;background:#f6f7f9;color:#111} main{max-width:640px;margin:auto;padding:16px}
- .card{background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 1px 3px #0002}
- button{padding:10px 14px;border:0;border-radius:8px;background:#0a7;color:#fff;font-size:16px}
- .paid{color:#0a7}.pending{color:#c80}.late{color:#c33} img{max-width:260px}
-</style></head><body><main>
-<h1>Tanda Clara</h1>
-<div class="card"><label>ID de tanda <input id="tid" placeholder="id"></label> <button onclick="load()">Ver</button></div>
-<div id="out"></div>
-<div class="card" id="pay" hidden><h3>Tu cuota</h3>
- <label>Tu memberId <input id="mid"></label><br><label>Token <input id="tok"></label><br>
- <label>Ronda <input id="rnd" type="number" value="1"></label> <button onclick="charge()">Generar QR CoDi</button>
- <div id="qr"></div></div>
-<script>
-const API_BASE = "https://REEMPLAZA.execute-api.us-east-1.amazonaws.com/prod";
-const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function load(){
-  const r = await fetch(`${API_BASE}/tandas/${encodeURIComponent($("tid").value)}`); const d = await r.json();
-  if(!r.ok){ $("out").innerHTML = `<div class=card>${esc(d.error||"error")}</div>`; return; }
-  $("pay").hidden = false;
-  $("out").innerHTML = `<div class=card><b>${esc(d.tanda.name)}</b> · $${d.tanda.contributionMxn} ${esc(d.tanda.frequency)} · ronda ${d.tanda.currentRound}/${d.tanda.maxMembers}</div>` +
-   d.rounds.map(r => `<div class=card><b>Ronda ${r.round}</b> recibe #${r.recipient.slot} ${esc(r.recipient.name)} · ${esc(r.status)} · $${r.collectedMxn}/$${r.potMxn}<br>` +
-   r.contributions.map(c => `<span class="${c.status==='paid'?'paid':'pending'}">#${c.slot} ${esc(c.name)}: ${esc(c.status)}${c.trackingKey?' ('+esc(c.trackingKey)+')':''}</span>`).join("<br>") + `</div>`).join("");
-}
-async function charge(){
-  const r = await fetch(`${API_BASE}/tandas/${encodeURIComponent($("tid").value)}/rounds/${$("rnd").value}/charge`, {method:"POST", headers:{"x-member-id":$("mid").value,"x-member-token":$("tok").value}});
-  const d = await r.json();
-  $("qr").innerHTML = r.ok ? (d.qrImage ? `<img alt="QR CoDi" src="data:image/png;base64,${esc(d.qrImage)}">` : "") + `<p>Escanea con tu app bancaria. Monto: $${d.amountMxn}</p>` : esc(d.error||"error");
-  if(r.ok) setTimeout(load, 8000);
-}
-</script></main></body></html>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<script src="config.js"></script>
+<script src="qr.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#app">Saltar al contenido</a>
+
+<header class="topbar">
+  <div class="topbar__inner">
+    <a class="brand" href="#/" aria-label="Tanda Clara, inicio">
+      <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 4.2" opacity=".55"/>
+        <circle cx="16" cy="5" r="3.4" fill="currentColor"/>
+        <circle cx="26.5" cy="20" r="3.4" fill="currentColor" opacity=".85"/>
+        <circle cx="5.5" cy="20" r="3.4" fill="currentColor" opacity=".7"/>
+        <path d="M12.2 16.4l2.6 2.6 5.2-5.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="brand__name">Tanda <b>Clara</b></span>
+    </a>
+    <span class="topbar__tag">CoDi · sin custodia</span>
+  </div>
+  <div class="papel" aria-hidden="true"></div>
+</header>
+
+<div id="offline" class="offline" role="status" hidden>
+  Sin conexión. Seguimos mostrando lo último que vimos y reintentamos al volver.
+</div>
+
+<main id="app" class="app" tabindex="-1">
+  <noscript><p class="card">Tanda Clara necesita JavaScript activado.</p></noscript>
+</main>
+
+<footer class="foot">
+  <p>Tanda Clara no guarda tu dinero: cada cuota viaja por CoDi de banco a banco.
+     El libro es público pero nunca muestra teléfonos ni CLABEs.</p>
+</footer>
+
+<div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+<div id="alert" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
+<div id="toasts" class="toasts" aria-hidden="true"></div>
+</body>
+</html>
