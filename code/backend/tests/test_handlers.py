@@ -34,7 +34,7 @@ def test_api_end_to_end(wired, fake):
     wired.sync_bank_accounts(tid)
     org = {"x-member-id": toks[0]["memberId"], "x-member-token": toks[0]["memberToken"]}
     assert call("POST", f"/tandas/{tid}/start", {"startDate": "2026-12-20"})["statusCode"] == 401
-    assert call("POST", f"/tandas/{tid}/start", {"startDate": "2026-12-20"}, {"X-Member-Id": toks[1]["memberId"], "X-Member-Token": toks[1]["memberToken"]})["statusCode"] == 401  # no organizador
+    assert call("POST", f"/tandas/{tid}/start", {"startDate": "2026-12-20"}, {"X-Member-Id": toks[1]["memberId"], "X-Member-Token": toks[1]["memberToken"]})["statusCode"] == 403  # no organizador
     assert call("POST", f"/tandas/{tid}/start", {"startDate": "2026-12-20"}, org)["statusCode"] == 200
     p = {"x-member-id": toks[1]["memberId"], "x-member-token": toks[1]["memberToken"]}
     r = call("POST", f"/tandas/{tid}/rounds/1/charge", None, p)

@@ -98,20 +98,20 @@ def test_same_tx_cannot_pay_two_contributions(svc, fake):
 
 
 def test_rules_guard_members_and_start(svc, fake):
-    t = svc.create_tanda(name="X", contribution_mxn=10, frequency="monthly", max_members=3)
+    t = svc.create_tanda(name="Tanda X", contribution_mxn=10, frequency="monthly", max_members=3)
     with pytest.raises(TandaError) as e:
-        svc.add_member(t.id, name="A", phone="5511111111", clabe=clabe_n(1), consent=False)
+        svc.add_member(t.id, name="Ana", phone="5511111111", clabe=clabe_n(1), consent=False)
     assert e.value.code == "consent_required"
     with pytest.raises(TandaError) as e:
-        svc.add_member(t.id, name="A", phone="5511111111", clabe="012180015826225714", consent=True)
+        svc.add_member(t.id, name="Ana", phone="5511111111", clabe="012180015826225714", consent=True)
     assert e.value.code == "bad_clabe"
     with pytest.raises(TandaError) as e:
-        svc.add_member(t.id, name="A", phone="123", clabe=clabe_n(1), consent=True)
+        svc.add_member(t.id, name="Ana", phone="123", clabe=clabe_n(1), consent=True)
     assert e.value.code == "bad_phone"
     for i in range(3):
         svc.add_member(t.id, name=f"P{i}", phone=PHONES[i], clabe=clabe_n(i), consent=True)
     with pytest.raises(TandaError) as e:
-        svc.add_member(t.id, name="Z", phone="5544444444", clabe=clabe_n(9), consent=True)
+        svc.add_member(t.id, name="Zoe", phone="5544444444", clabe=clabe_n(9), consent=True)
     assert e.value.code == "tanda_full"
     with pytest.raises(TandaError) as e:  # CLABEs aún PENDING
         svc.start_tanda(t.id, start_date=date(2026, 12, 20))
