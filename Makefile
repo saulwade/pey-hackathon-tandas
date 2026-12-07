@@ -69,7 +69,7 @@ web-local: ## Sirve code/web en http://localhost:8080 (prueba local del front)
 	cd $(WEB_DIR) && $(PY) -m http.server 8080 --bind 127.0.0.1
 
 lint: php-lint ## Compila Python, shellcheck de scripts y php -l
-	$(PY) -m compileall -q $(BACKEND)/tanda_core $(BACKEND)/orders_core $(BACKEND)/handlers $(INFRA) $(BACKEND)/scripts
+	$(PY) -m compileall -q $(BACKEND)/tanda_core $(BACKEND)/orders_core $(BACKEND)/shopify_core $(BACKEND)/handlers $(INFRA) $(BACKEND)/scripts
 	@if command -v shellcheck >/dev/null; then shellcheck $(ROOT)/scripts/*.sh; else echo "(shellcheck no instalado: omitido)"; fi
 	bash -n $(ROOT)/scripts/deploy.sh
 

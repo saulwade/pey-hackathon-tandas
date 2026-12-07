@@ -9,13 +9,14 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import os
 
 from orders_core.service import OrderError
 from tanda_core.logs import log
 from tanda_core.service import TandaError
 from tanda_core.webhooks import WebhookVerificationError
 
-from . import wiring
+from . import shopify_api, wiring
 
 MAX_WEBHOOK_BYTES = 256 * 1024
 
@@ -53,6 +54,9 @@ def lambda_handler(event, context=None):
         secret = wiring.get_secrets()["PEY_WEBHOOK_SECRET"]
         if _is_order_event(raw_bytes):  # eventos de órdenes (bounties)
             result = wiring.get_orders().handle_webhook(headers, raw, secret)
+            if os.environ.get("SHOPIFY_SHOP") or shopify_api._shopify is not None:
+                # bounty Shopify (-c shopify=true): marcar el pedido pagado en Shopify. Nunca lanza.
+                shopify_api.notify_codi_result(result)
             return _resp(200, result)
         result = wiring.get_service().handle_webhook(headers, raw, secret)
     except WebhookVerificationError as exc:

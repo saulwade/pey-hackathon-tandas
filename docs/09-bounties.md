@@ -16,7 +16,7 @@ Qué debe hacer exactamente el proyecto de cada bounty, entregables y criterios 
 | Backend simulado + entorno local | `code/bounty-woocommerce/dev/` (`backend_sim.py`, `docker-compose.yml`, `setup_wp.sh`, `e2e_playwright.py`) | Usa el código real del Lambda (`handlers/api.py` → `orders_api` → `OrdersService` + `InMemoryRepo`) con un FakePey. Nunca llama a Pey |
 | Capturas | `code/bounty-woocommerce/screenshots/` | Generadas por `e2e_playwright.py` (+ `09-movil-qr.png`, iPhone 13) |
 | **Tienda pública (jurado)** | `code/bounty-woocommerce/playground/` (`build_blueprint.py`, `setup.php`, `demo-mu-plugin.php`) + `DEMO.md` | Blueprint de WordPress Playground: WooCommerce + plugin desde GitHub, MXN, 3 productos de $1 o menos, pasarela contra AWS |
-| **Shopify** | — | **No construido.** Una app de pagos de Shopify suele requerir aprobación de Shopify (⚠️ no verificado). Alternativa: app personalizada que cree el QR y marque el pedido pagado vía Admin API (`prompts/07`) |
+| **Shopify** | `code/bounty-shopify/` (app + extensión), `code/backend/shopify_core/`, `handlers/shopify_api.py` | **Construido y probado con pytest** (58 pruebas + síntesis CDK con `-c shopify=true`). **No probado** en una tienda real (requiere cuenta). Ver sección "Bounty Shopify" |
 
 ## Contrato `/orders` (auth: `X-Store-Id` + `X-Store-Token` = HMAC(APP_SECRET, "store:<id>"))
 ```
@@ -115,4 +115,13 @@ NO probado:
 - Reembolsos: no soportados.
 
 ## Recomendación de tiempo
-Prioridad 1: Tanda Clara. Bounty WordPress: lo que falta es humano — desplegar, configurar un WordPress público con el zip y hacer **un** pago real mínimo; grabar 1 min con las capturas de `screenshots/`. Shopify solo si el organizador aclara el reto.
+Prioridad 1: Tanda Clara. Bounty WordPress: lo que falta es humano — desplegar, configurar un WordPress público con el zip y hacer **un** pago real mínimo; grabar 1 min con las capturas de `screenshots/`. Shopify: ver abajo los pasos humanos (tienda de desarrollo + app + 1 pago real).
+
+## Bounty Shopify
+Guía completa (arquitectura, seguridad, instalación, operación): **`code/bounty-shopify/README.md`**.
+
+- **Camino elegido**: método de pago **manual** "CoDi (pago con QR desde tu banco)" + app del **Dev Dashboard** (scopes `read_orders,write_orders`, webhooks `orders/create` y `orders/cancelled`) + **extensión de UI** en `purchase.thank-you.block.render` y `customer-account.order-status.block.render` con el componente nativo `<s-qr-code>`. Las apps de pago oficiales (Payments Apps API) requieren aprobación de Shopify; las "custom apps" del admin ya no se pueden crear (verificado en shopify.dev, dic 2026): por eso Dev Dashboard + *client credentials grant* (token de 24 h, misma organización).
+- **Flujo**: `orders/create` (HMAC base64 del cuerpo crudo con el client secret) → registro idempotente + orden CoDi con `OrdersService` (ref `SH-<pedido>-<centavos>`, monto exacto, solo MXN) → la extensión pide el QR con session token + número de confirmación → Pey confirma (webhook + `GET /transaction` + `payableId`) → `orderMarkAsPaid` (Admin GraphQL 2026-10) tras releer el pedido (saldo == monto, no cancelado). Fallas → `SHOPSYNC#` + alarma + `POST /shopify/reconcile`.
+- **Activación**: `cdk deploy -c shopify=true -c shopify_shop=<tienda>.myshopify.com` (sin `shopify=true` el stack queda idéntico al de antes).
+- **Pruebas**: `tests/test_shopify.py` (58, memoria + moto) y 4 de síntesis en `tests/test_infra.py`. `dev/send_test_webhook.py` prueba el despliegue sin tienda.
+- **Falta (humano)**: crear tienda de desarrollo (MXN) y app en el Dev Dashboard, `shopify app config link` + `shopify app deploy`, habilitar *Network access* y *Protected customer data* (nivel 1), instalar la app, cargar `SHOPIFY_CLIENT_ID/SECRET` en `ShopifySecrets`, colocar el bloque en el editor de checkout y hacer **un** pago real mínimo.

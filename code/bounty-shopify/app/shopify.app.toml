@@ -1,0 +1,36 @@
+# App de Shopify "CoDi con Pey" (bounty Shopify, Tanda Clara). Ver ../README.md.
+# Placeholders: REEMPLAZA_* . Nada aquí es secreto (el client secret NUNCA va en este archivo: va en AWS Secrets Manager).
+# `shopify app config link` rellena client_id; las URLs salen de los Outputs de `cdk deploy -c shopify=true`.
+
+client_id = "REEMPLAZA_CLIENT_ID"
+name = "CoDi con Pey"
+handle = "codi-con-pey"
+# App no embebida: no tiene panel en el admin. La URL abre la página de pago hospedada (sin parámetros muestra "Enlace inválido").
+application_url = "https://REEMPLAZA_API_ID.execute-api.us-east-1.amazonaws.com/prod/shopify/pay"
+embedded = false
+
+[access_scopes]
+# write_orders: orderMarkAsPaid. read_orders: webhooks orders/create y orders/cancelled + consulta de un pedido.
+scopes = "read_orders,write_orders"
+
+[auth]
+redirect_urls = ["https://REEMPLAZA_API_ID.execute-api.us-east-1.amazonaws.com/prod/shopify/pay"]
+
+[webhooks]
+api_version = "2026-10"
+
+  [[webhooks.subscriptions]]
+  topics = ["orders/create", "orders/cancelled"]
+  uri = "https://REEMPLAZA_API_ID.execute-api.us-east-1.amazonaws.com/prod/shopify/webhooks"
+
+  # Obligatorios solo para apps públicas; los respondemos igual (no guardamos datos personales del cliente).
+  [[webhooks.subscriptions]]
+  compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+  uri = "https://REEMPLAZA_API_ID.execute-api.us-east-1.amazonaws.com/prod/shopify/webhooks"
+
+[pos]
+embedded = false
+
+[build]
+automatically_update_urls_on_dev = false
+include_config_on_deploy = true

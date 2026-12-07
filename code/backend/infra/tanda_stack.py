@@ -13,6 +13,10 @@ Contexto (`cdk synth -c clave=valor`), todo opcional:
   legacy_scan=true         vuelve a permitir dynamodb:Scan (ya no hace falta: repo.py consulta GSI1)
   waf=false                no crea el WAF (por defecto sí: límite por IP sobre la API, ~6 USD/mes; hallazgo G-8)
   waf_ip_limit=N           peticiones por IP en 5 min antes de bloquear (por defecto 1000; CGNAT comparte IPs)
+  shopify=true             bounty Shopify: Lambda ShopifyFn + rutas /shopify/* + secreto SEPARADO ShopifySecrets
+                           (SHOPIFY_CLIENT_ID, SHOPIFY_CLIENT_SECRET, SHOPIFY_ADMIN_TOKEN opcional); ver code/bounty-shopify
+  shopify_shop=X           dominio <tienda>.myshopify.com (sin él, /shopify/* responde 503 not_configured)
+  shopify_gateway=X        subcadena del nombre del método de pago manual (por defecto "codi")
 """
 from pathlib import Path
 
@@ -46,6 +50,8 @@ EXCLUDE = [
 ]
 STAGE = "prod"
 WEBHOOK_PATH = "/webhooks/pey"
+SHOPIFY_WEBHOOK_PATH = "/shopify/webhooks"
+SHOPIFY_SECRET_KEYS = ("SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_ADMIN_TOKEN")
 
 # Acciones DynamoDB mínimas que usa DynamoRepo (get/put condicional/update/query). Sin comodines.
 DDB_READ = ["dynamodb:GetItem", "dynamodb:BatchGetItem", "dynamodb:Query", "dynamodb:ConditionCheckItem"]
@@ -96,13 +102,14 @@ class TandaStack(cdk.Stack):
         reserved = ctx("reserved_concurrency")
         reserved = int(reserved) if reserved not in (None, "", "0") else None
 
-        def make_fn(cid: str, handler: str, desc: str, *, timeout: int = 25, reserve: bool = True) -> _lambda.Function:
+        def make_fn(cid: str, handler: str, desc: str, *, timeout: int = 25, reserve: bool = True,
+                    extra_env: dict | None = None) -> _lambda.Function:
             log_group = logs.LogGroup(self, f"{cid}Logs", retention=logs.RetentionDays.TWO_WEEKS,
                                       removal_policy=cdk.RemovalPolicy.DESTROY)
             fn = _lambda.Function(
                 self, cid, description=desc, handler=handler, code=code,
                 runtime=_lambda.Runtime.PYTHON_3_12, architecture=_lambda.Architecture.ARM_64,
-                timeout=cdk.Duration.seconds(timeout), memory_size=256, environment=env,
+                timeout=cdk.Duration.seconds(timeout), memory_size=256, environment={**env, **(extra_env or {})},
                 log_group=log_group, reserved_concurrent_executions=reserved if reserve else None,
             )
             # Para `aws logs tail` y para forzar arranque en frío tras rotar secretos (docs/06)
@@ -115,10 +122,33 @@ class TandaStack(cdk.Stack):
         rem_fn = make_fn("RemindersFn", "handlers.reminders.lambda_handler",
                          "Tanda Clara: recordatorios, sondeo de CLABEs y conciliación", timeout=120, reserve=False)
 
+        # ------------------------------------------- bounty Shopify (opcional)
+        shopify = _ctx_bool(self.node, "shopify", False)
+        shop_fn = shop_secret = None
+        if shopify:
+            shop = str(ctx("shopify_shop") or "").strip().lower()
+            if not shop:
+                cdk.Annotations.of(self).add_warning(
+                    "shopify=true sin -c shopify_shop=<tienda>.myshopify.com: /shopify/* responderá 503 not_configured")
+            # Secreto SEPARADO del de Pey (se puede ceder/rotar sin tocar Pey). "CAMBIAR" es un marcador.
+            shop_secret = sm.Secret(
+                self, "ShopifySecrets", description="Tanda Clara · Shopify: SHOPIFY_CLIENT_ID, SHOPIFY_CLIENT_SECRET, SHOPIFY_ADMIN_TOKEN",
+                secret_object_value={k: cdk.SecretValue.unsafe_plain_text("CAMBIAR") for k in SHOPIFY_SECRET_KEYS},
+            )
+            shop_env = {"SHOPIFY_SHOP": shop, "SHOPIFY_SECRET_ARN": shop_secret.secret_arn,
+                        "SHOPIFY_GATEWAY_MATCH": str(ctx("shopify_gateway") or "codi"),
+                        "SHOPIFY_API_VERSION": str(ctx("shopify_api_version") or "2026-10")}
+            shop_fn = make_fn("ShopifyFn", "handlers.shopify_api.lambda_handler",
+                              "Tanda Clara: Shopify (webhooks de pedidos, QR para el cliente, conciliación)",
+                              extra_env=shop_env)
+            for k, v in shop_env.items():  # el webhook de Pey marca pagado en Shopify
+                hook_fn.add_environment(k, v)
+
         # ------------------------------------------------- IAM de mínimo privilegio
         table_arns = [table.table_arn, f"{table.table_arn}/index/*"]
         legacy_scan = _ctx_bool(self.node, "legacy_scan", False)
-        for fn, scan in ((api_fn, False), (hook_fn, legacy_scan), (rem_fn, legacy_scan)):
+        fns_iam = [(api_fn, False), (hook_fn, legacy_scan), (rem_fn, legacy_scan)] + ([(shop_fn, False)] if shop_fn else [])
+        for fn, scan in fns_iam:
             fn.add_to_role_policy(iam.PolicyStatement(sid="TablaLecturaEscritura", actions=DDB_READ + DDB_WRITE,
                                                       resources=table_arns))
             if scan:
@@ -126,6 +156,9 @@ class TandaStack(cdk.Stack):
                 fn.add_to_role_policy(iam.PolicyStatement(sid="TablaScanTransitorio", actions=["dynamodb:Scan"],
                                                           resources=[table.table_arn]))
             secret.grant_read(fn)  # GetSecretValue + DescribeSecret solo sobre este secreto
+        if shop_secret is not None:  # solo las dos Lambdas que hablan con Shopify leen su secreto
+            shop_secret.grant_read(shop_fn)
+            shop_secret.grant_read(hook_fn)
 
         # ------------------------------------------------------------ API Gateway
         rest = apigw.RestApi(
@@ -145,15 +178,27 @@ class TandaStack(cdk.Stack):
         rest.root.add_resource("webhooks").add_resource("pey").add_method("POST", apigw.LambdaIntegration(hook_fn))
         # todo lo demás -> API
         rest.root.add_proxy(default_integration=apigw.LambdaIntegration(api_fn), any_method=True)
+        if shop_fn is not None:
+            # /shopify/* -> ShopifyFn (más específico que el proxy raíz). CORS con Authorization (session token de
+            # las extensiones de Shopify, que corren en un Web Worker con origen nulo: Shopify exige "*").
+            rest.root.add_resource("shopify", default_cors_preflight_options=apigw.CorsOptions(
+                allow_origins=apigw.Cors.ALL_ORIGINS, allow_methods=["GET", "POST", "OPTIONS"],
+                allow_headers=["authorization", "content-type", "x-store-id", "x-store-token"],
+            )).add_proxy(default_integration=apigw.LambdaIntegration(shop_fn), any_method=True)
 
         # ------------------------------------------------- WAF: límite por IP (G-8)
         # El throttle del stage (20 rps) es compartido: sin esto, un solo cliente podía agotar el API para todos.
         if _ctx_bool(self.node, "waf", True):
             ip_limit = int(ctx("waf_ip_limit") or 1000)
             W = waf.CfnWebACL
-            es_webhook = W.StatementProperty(byte_match_statement=W.ByteMatchStatementProperty(
-                field_to_match=W.FieldToMatchProperty(uri_path={}), positional_constraint="ENDS_WITH",
-                search_string=WEBHOOK_PATH, text_transformations=[W.TextTransformationProperty(priority=0, type="NONE")]))
+            def ends_with(p: str):
+                return W.StatementProperty(byte_match_statement=W.ByteMatchStatementProperty(
+                    field_to_match=W.FieldToMatchProperty(uri_path={}), positional_constraint="ENDS_WITH",
+                    search_string=p, text_transformations=[W.TextTransformationProperty(priority=0, type="NONE")]))
+            es_webhook = ends_with(WEBHOOK_PATH)
+            if shop_fn is not None:  # los webhooks de Shopify (firmados con HMAC) tampoco se limitan por IP
+                es_webhook = W.StatementProperty(or_statement=W.OrStatementProperty(
+                    statements=[ends_with(WEBHOOK_PATH), ends_with(SHOPIFY_WEBHOOK_PATH)]))
             # el webhook de Pey no se limita aquí (lo protege la firma; Pey reintenta)
             por_ip = W.RateBasedStatementProperty(
                 limit=ip_limit, aggregate_key_type="IP", evaluation_window_sec=300,
@@ -192,7 +237,7 @@ class TandaStack(cdk.Stack):
                 a.add_ok_action(cw_actions.SnsAction(topic))
             return a
 
-        for name, fn in (("Api", api_fn), ("Webhook", hook_fn), ("Reminders", rem_fn)):
+        for name, fn in (("Api", api_fn), ("Webhook", hook_fn), ("Reminders", rem_fn)) + ((("Shopify", shop_fn),) if shop_fn else ()):
             alarm(f"{name}ErrorsAlarm", fn.metric_errors(period=five_min, statistic="Sum"),
                   f"Lambda {name}: excepciones no controladas (ver aws logs tail).")
             alarm(f"{name}ThrottlesAlarm", fn.metric_throttles(period=five_min, statistic="Sum"),
@@ -208,6 +253,19 @@ class TandaStack(cdk.Stack):
               cw.Metric(namespace="AWS/ApiGateway", metric_name="4XXError", dimensions_map=hook_dims,
                         period=cdk.Duration.minutes(15), statistic="Sum"),
               "Webhooks rechazados (401/400): ¿PEY_WEBHOOK_SECRET (whsec_) mal configurado?", threshold=3)
+
+        if shop_fn is not None:
+            # Evento de conciliación: CoDi cobró pero no se pudo marcar el pedido en Shopify (o requiere revisión).
+            for lid, fn in (("Shop", shop_fn), ("Hook", hook_fn)):
+                logs.MetricFilter(self, f"ShopifyMarkFailed{lid}", log_group=fn.log_group,
+                                  metric_namespace="TandaClara", metric_name="ShopifyNeedsAttention",
+                                  filter_pattern=logs.FilterPattern.any(
+                                      logs.FilterPattern.string_value("$.event", "=", "shopify_mark_failed"),
+                                      logs.FilterPattern.string_value("$.event", "=", "shopify_needs_review")),
+                                  metric_value="1")
+            alarm("ShopifyNeedsAttentionAlarm",
+                  cw.Metric(namespace="TandaClara", metric_name="ShopifyNeedsAttention", period=five_min, statistic="Sum"),
+                  "Pago CoDi confirmado que no se pudo marcar en Shopify: POST /shopify/reconcile (code/bounty-shopify).")
 
         # ------------------------------------------------- front estático opcional
         api_base = f"https://{rest.rest_api_id}.execute-api.{self.region}.{self.url_suffix}/{STAGE}"
@@ -263,3 +321,9 @@ class TandaStack(cdk.Stack):
         cdk.CfnOutput(self, "TableName", value=table.table_name)
         if topic:
             cdk.CfnOutput(self, "AlarmTopicArn", value=topic.topic_arn)
+        if shop_fn is not None:
+            cdk.CfnOutput(self, "ShopifySecretArn", value=shop_secret.secret_arn)
+            cdk.CfnOutput(self, "ShopifyWebhookUrl", value=f"{rest.url}shopify/webhooks",
+                          description="URL para [[webhooks.subscriptions]] en shopify.app.toml")
+            cdk.CfnOutput(self, "ShopifyPaymentUrl", value=f"{rest.url}shopify/payment",
+                          description="BACKEND_URL de la extensión (code/bounty-shopify/app/extensions/codi-qr)")
