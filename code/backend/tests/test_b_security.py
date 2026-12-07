@@ -76,7 +76,7 @@ def test_token_unit_tamper_and_cross_tanda():
     assert security.check_member_token(APP, "t1", "m1", tok, now=101, current_gen=0).ok
     assert security.check_member_token(APP, "t2", "m1", tok, now=101, current_gen=0).reason == "bad_signature"
     assert security.check_member_token(APP, "t1", "m2", tok, now=101, current_gen=0).reason == "bad_signature"
-    assert security.check_member_token("otro", "t1", "m1", tok, now=101, current_gen=0).reason == "bad_signature"
+    assert security.check_member_token("otro-secreto-largo", "t1", "m1", tok, now=101, current_gen=0).reason == "bad_signature"
     forged = tok.replace(f".{exp}.", f".{exp + 999999}.")
     assert security.check_member_token(APP, "t1", "m1", forged, now=101, current_gen=0).reason == "bad_signature"
     assert security.check_member_token(APP, "t1", "m1", tok, now=101, current_gen=1).reason == "revoked"

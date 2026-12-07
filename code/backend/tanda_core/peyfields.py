@@ -81,6 +81,18 @@ def tx_date_paid(tx: dict) -> Optional[int]:
         return None
 
 
+def tx_external_metadata(tx: dict) -> dict:
+    """metadata.externalMetadata de GET /transaction/{id} (nuestra metadata del QR/push), si Pey la incluye.
+    Forma no verificada contra respuestas reales: se aceptan `metadata.externalMetadata` o la metadata plana."""
+    meta = tx.get("metadata") if isinstance(tx, dict) else None
+    if not isinstance(meta, dict):
+        return {}
+    ext = meta.get("externalMetadata")
+    if isinstance(ext, dict):
+        return ext
+    return {k: meta[k] for k in ("tandaId", "round", "memberId", "orderId", "storeId") if k in meta}
+
+
 def tx_list(page: dict) -> list:
     v = _first(page, "items", "transactions")  # real: {"items": [...], "nextToken": str|null}
     return v if isinstance(v, list) else []

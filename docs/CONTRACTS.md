@@ -105,3 +105,9 @@ B lo escribe/consulta en `DynamoRepo` y crea el índice en la tabla de moto (con
 - `GET /orders?status=pending|paid|expired|paid_late&from=&to=&limit=1..100&cursor=` → `{orders, count, nextCursor}`.
 - Estados: `pending → paid` (PAID por monto exacto dentro de vigencia+120 s) · `expired` · `paid_late` (pago real confirmado fuera de vigencia). Pagos extra → `anomalies`.
 - Ítems: `ORDER#<oid>/META`, `STORE#<id>/ORDER#<ts>#<oid>`, `STOREREF#<id>#<ref>/META`. Solo Get/Query/PutItem condicional.
+
+### Cambios de G (revisión de seguridad, ver docs/15-revision-seguridad.md)
+- **Nuevo error 503 `server_misconfigured`** en `POST /tandas/{id}/...` (unirse, token, start, rounds) y en todo `/orders*` cuando `APP_SECRET` falta, es corto o es un marcador (`CAMBIAR`, etc.). Antes se aceptaban tokens firmados con el marcador público. `GET` públicos y `POST /tandas` no cambian. El front ya lo trata como error 5xx genérico (`ERRORS.internal`, app.js:290).
+- **Secretos fail-closed** en el cargador (`handlers/wiring.get_secrets`): `APP_SECRET` < 24 caracteres o marcador → `""`; `PEY_WEBHOOK_SECRET` sin `whsec_` o con llave < 16 bytes → `""` (todos los webhooks → 401); `PEY_API_KEY` marcador → `""`. Se loguea `secret_not_configured` (solo el nombre).
+- **Ruteo del webhook**: se decide por `metadata.externalMetadata.orderId` del JSON (y sin `tandaId`), ya no por buscar `orderId` en el cuerpo crudo. Mismo contrato documentado arriba, implementación corregida.
+- **Confirmación de pago**: si `GET /transaction/{id}` trae nuestra metadata (`metadata.externalMetadata`), debe coincidir con la cuota/orden del webhook; si no → `not_confirmed`. Sin cliente Pey (`PEY_API_KEY` vacío) un webhook de tanda ya **no** acredita (`not_confirmed`), igual que órdenes.

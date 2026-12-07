@@ -22,6 +22,7 @@ import time
 from typing import Mapping
 
 TOLERANCE_SECONDS = 300
+MIN_KEY_BYTES = 16  # Pey/Standard Webhooks usan 24+ bytes; menos (o vacío / marcador) = no configurado
 
 
 class WebhookVerificationError(Exception):
@@ -61,6 +62,9 @@ def verify(
     now: float | None = None,
 ) -> dict:
     """Verifica la firma y devuelve {"id": webhook_id, "timestamp": int, "event": dict}."""
+    if not isinstance(secret, str) or not secret.startswith("whsec_") or len(_key(secret)) < MIN_KEY_BYTES:
+        # fail-closed: con secreto vacío la llave HMAC sería b"" y cualquiera podría firmar (hallazgo G-1)
+        raise WebhookVerificationError("secreto de webhook no configurado")
     h = _headers_lower(headers)
     msg_id = h.get("webhook-id")
     ts_raw = h.get("webhook-timestamp")

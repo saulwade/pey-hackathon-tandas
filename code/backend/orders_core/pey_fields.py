@@ -27,8 +27,10 @@ def transaction(tx: dict) -> dict:
     """Respuesta de GET /transaction/{id} o un elemento de la lista por QR. Solo status PAID cuenta."""
     meta = tx.get("metadata") if isinstance(tx, dict) and isinstance(tx.get("metadata"), dict) else {}
     tk = meta.get("trackingKey") or (tx.get("trackingKey") if isinstance(tx, dict) else None)
+    ext = pf.tx_external_metadata(tx)
     return {"id": pf.tx_id(tx), "paid": pf.tx_is_paid(tx), "amount_cents": pf.tx_amount_cents(tx),
-            "date_paid": _secs(pf.tx_date_paid(tx)), "tracking_key": str(tk) if tk not in (None, "") else None}
+            "date_paid": _secs(pf.tx_date_paid(tx)), "tracking_key": str(tk) if tk not in (None, "") else None,
+            "ext": ext}  # nuestra metadata si GET /transaction la trae (ver OrdersService._apply)
 
 
 def tx_page(page: dict) -> tuple:
