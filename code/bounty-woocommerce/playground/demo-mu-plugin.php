@@ -33,3 +33,18 @@ add_action(
 			. '</div>';
 	}
 );
+
+// Reglas de reescritura: el setup del blueprint las regenera antes de que WooCommerce registre sus endpoints
+// (order-pay, order-received), y entonces /checkout/order-pay/N/ caía en la portada y nunca se veía el QR.
+// Se regeneran una sola vez, ya con WooCommerce cargado (verificado en Playground el 7 dic 2026).
+add_action(
+	'init',
+	function () {
+		if ( get_option( 'tc_demo_rewrite_v1' ) ) {
+			return;
+		}
+		flush_rewrite_rules( false );
+		update_option( 'tc_demo_rewrite_v1', 1, true );
+	},
+	99
+);
