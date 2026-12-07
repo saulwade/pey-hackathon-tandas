@@ -1,40 +1,42 @@
 <!-- NOTA PARA SAUL (no se pega en el formulario; count_words.py no cuenta comentarios HTML):
-Todo lo marcado [CONFIRMAR TRAS PRUEBA REAL] aún NO se ha ejecutado contra Pey ni AWS reales.
-Después del primer pago real y del deploy, reemplaza cada marca por el dato verificado o borra la frase.
+Solo queda un [CONFIRMAR]: el resultado de la tanda real con 3 celulares del jueves.
+"Pagar desde este cel", WhatsApp y Shopify se describen como funcionalidad: confirma que quedaron antes de enviar.
 Límite: 500 palabras. Corre `python3 submission/count_words.py` antes de pegar. -->
 
 # Tanda Clara
 
-**Tandas con CoDi, sin custodia y con evidencia pública.**
+**Tandas con CoDi. Sin custodia. Con evidencia.**
 
 ## El problema
 
 La tanda es una de las formas de ahorro más comunes en México: según la ENIF 2024, el 20% de la población adulta participa en tandas (CNBV, *ENIF 2024: Reporte de resultados*, p. 30). Su punto débil: una persona junta el dinero y hay que confiar en ella. Si se atrasa, desaparece o alguien dice "yo sí pagué", no hay evidencia.
 
-## La solución
+## Qué hace
 
-Tanda Clara elimina a la persona que guarda el dinero. Cada cuota se cobra con un **QR CoDi generado con la API de Pey usando el `bankAccountId` de quien recibe esa ronda**: el dinero liquida directo en su cuenta. La app nunca toca ni custodia fondos; solo orquesta cobros y registra evidencia.
+Tanda Clara elimina a la persona que guarda el dinero. Cada cuota se cobra por CoDi con el `bankAccountId` de quien recibe esa ronda: el dinero liquida directo en su CLABE. La app nunca recibe, concentra ni custodia fondos; solo orquesta cobros y registra evidencia.
 
-Flujo: el grupo se forma (mínimo 3 integrantes, consentimiento explícito, lugares fijos al iniciar) → en cada ronda, quien paga toca "Pagar mi cuota" y escanea el QR desde su app bancaria → la fila se pone en verde sola con la clave de rastreo → quien recibe toca "Recibí" y se abre la siguiente ronda.
+Flujo: alguien crea la tanda y comparte la liga por WhatsApp → cada integrante se une con su nombre, celular y CLABE, con consentimiento explícito → en cada ronda, quien paga toca **"Pagar desde este cel"** (le llega un cobro CoDi a su app bancaria, sin escanear nada) o escanea el QR desde otro teléfono → la fila se pone verde sola con la clave de rastreo → quien recibe toca **"Recibí"** y se abre la siguiente ronda. Recordatorios por push CoDi y "¿quién falta?" por WhatsApp.
 
-## Uso de CoDi y Pey
+## Cómo usa la API de Pey
 
-- **QR CoDi con `bankAccountId`**: varias CLABEs bajo una API key; liquidación directa a cada receptora.
-- **Webhooks Standard Webhooks** verificados sobre el **cuerpo crudo** (firma y ventana de tiempo) y, antes de acreditar, **confirmación con `GET /transaction/{id}`** (estado y monto exacto).
-- **Idempotencia**: un mismo webhook o `transactionId` no puede acreditar dos cuotas; Pey no ofrece idempotency key, así que nunca reintentamos un POST a ciegas.
-- **Conciliación** periódica que consulta las transacciones de cada QR y recupera pagos cuyo webhook se perdió.
-- **Push CoDi de recordatorio** a quien tiene cuota vencida o por vencer, como máximo uno cada 24 h.
-- **Libro público** por tanda: nombres abreviados y clave de rastreo por pago, **sin teléfonos ni CLABEs**.
-- Modo `collector` de respaldo si una CLABE no se activa a tiempo.
+- **Cuentas Destino**: cada integrante registra su CLABE bajo la API key del proyecto; dispersión directa, sin concentrar pagos de terceros.
+- **QR CoDi y push CoDi con `bankAccountId`** de quien recibe la ronda, por el monto exacto.
+- **Webhooks Standard Webhooks** verificados sobre el cuerpo crudo (firma y ventana de tiempo).
+- **`GET /transaction/{id}`** antes de acreditar: estado PAID, monto exacto y `payableId` igual al QR de esa cuota.
+- **Idempotencia**: un webhook repetido no acredita dos veces; como Pey no ofrece idempotency key, nunca reintentamos un POST a ciegas.
+- **Conciliación** programada que recupera pagos cuyo webhook se perdió.
+- **Libro público** por tanda: nombres abreviados y clave de rastreo, **sin teléfonos ni CLABEs**.
 
-En la demo: [CONFIRMAR TRAS PRUEBA REAL: "pagamos una cuota real de $1 y el libro se actualizó en N segundos" / modo usado: direct o collector].
+Verificado contra Pey real: QR CoDi de $0.01 pagado desde una app bancaria, webhook firmado verificado en AWS y `GET /transaction` = PAID, amarrado a su QR por `payableId`. [CONFIRMAR TRAS PRUEBA DEL JUEVES: "tanda real de 3 integrantes con 3 celulares; la fila se puso verde en N segundos"].
 
 ## Ejecución
 
-Backend en Python sobre **AWS CDK + Lambda + API Gateway + DynamoDB** (tabla única), secretos en Secrets Manager y una tarea programada para recordatorios y conciliación. La lógica de negocio es pura y está cubierta por pruebas automatizadas que corren en memoria y contra DynamoDB simulado (moto) (447 en verde). Dinero en centavos enteros y tope de monto configurable. Demo público: https://d2zs3p9aqz129r.cloudfront.net, desplegado con `cdk deploy` y con el webhook registrado en Pey; un pago real de $0.01 se confirmó de punta a punta.
+Desplegado en AWS con CDK: Lambda en Python, API Gateway, DynamoDB, CloudFront y WAF; secretos en Secrets Manager. 447 pruebas automatizadas en verde (memoria, DynamoDB simulado, síntesis CDK y casos adversarios) y una revisión de seguridad independiente. Demo: https://d2zs3p9aqz129r.cloudfront.net
+
+## Bounties
+
+El mismo backend de órdenes cobra con CoDi en tiendas: un plugin de WooCommerce para WordPress y una app de Shopify que muestra el QR en la página de gracias y marca el pedido como pagado.
 
 ## Por qué importa
 
-La tanda ya funciona socialmente; lo que falla es la confianza. Tanda Clara no pide abrir cuentas ni instalar apps: usa CoDi, que ya está en la app de tu banco. No custodia, no presta y no cobra intereses.
-
-**Tanda Clara: tandas con CoDi. Sin custodia. Con evidencia.**
+La tanda ya funciona; lo que falla es la confianza. Tanda Clara no pide abrir cuentas ni instalar apps: usa CoDi, que ya está en la app de tu banco. No presta ni cobra intereses.
