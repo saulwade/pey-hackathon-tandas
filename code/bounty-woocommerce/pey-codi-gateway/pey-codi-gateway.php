@@ -2,16 +2,16 @@
 /**
  * Plugin Name:          Pey CoDi Gateway
  * Description:          Cobra en WooCommerce con QR CoDi vía tu propio backend (AWS CDK: Lambda + API Gateway + DynamoDB) que habla con la API de Pey.
- * Version:              0.2.0
+ * Version:              0.3.0
  * Author:               Equipo Tanda Clara
  * License:              GPLv2 or later
  * Text Domain:          pey-codi-gateway
  * Domain Path:          /languages
- * Requires at least:    6.3
+ * Requires at least:    6.5
  * Requires PHP:         7.4
  * Requires Plugins:     woocommerce
  * WC requires at least: 8.0
- * WC tested up to:      10.3
+ * WC tested up to:      11.3
  *
  * @package PeyCoDiGateway
  */
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PEY_CODI_VERSION', '0.2.0' );
+define( 'PEY_CODI_VERSION', '0.3.0' );
 define( 'PEY_CODI_FILE', __FILE__ );
 define( 'PEY_CODI_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PEY_CODI_URL', plugin_dir_url( __FILE__ ) );
@@ -72,6 +72,16 @@ add_action(
 		foreach ( array( 'pey_codi_status' => 'ajax_status', 'pey_codi_renew' => 'ajax_renew' ) as $action => $method ) {
 			add_action( 'wp_ajax_' . $action, $ajax( $method ) );
 			add_action( 'wp_ajax_nopriv_' . $action, $ajax( $method ) );
+		}
+	}
+);
+
+// Estilos de la caja del QR en <head> (páginas de pago y de "gracias"); render_qr_box() los encola de respaldo.
+add_action(
+	'wp_enqueue_scripts',
+	function () {
+		if ( function_exists( 'is_checkout_pay_page' ) && ( is_checkout_pay_page() || is_order_received_page() ) ) {
+			wp_enqueue_style( 'pey-codi', PEY_CODI_URL . 'assets/css/pey-codi.css', array(), PEY_CODI_VERSION );
 		}
 	}
 );

@@ -273,6 +273,23 @@ class WC_Gateway_Pey_CoDi extends WC_Payment_Gateway {
 	}
 
 	/**
+	 * Clave aleatoria de esta instalación (se crea una vez). Hace única la referencia aunque dos sitios
+	 * compartan ID de tienda y numeración de pedidos (p. ej. demos de WordPress Playground).
+	 *
+	 * @return string
+	 */
+	public static function site_key() {
+		$key = get_option( 'pey_codi_site_key', '' );
+		if ( ! Pey_CoDi_Logic::valid_site_key( $key ) ) {
+			$key = wp_generate_password( 10, false, false );
+			if ( ! add_option( 'pey_codi_site_key', $key, '', 'yes' ) ) {
+				update_option( 'pey_codi_site_key', $key );
+			}
+		}
+		return $key;
+	}
+
+	/**
 	 * Total del pedido en centavos (null si no es representable).
 	 *
 	 * @param WC_Order $order Pedido.
@@ -330,7 +347,7 @@ class WC_Gateway_Pey_CoDi extends WC_Payment_Gateway {
 			'/orders',
 			array(
 				'amountMxn'   => Pey_CoDi_Logic::cents_to_decimal( $cents ),
-				'reference'   => Pey_CoDi_Logic::reference_for( $order->get_id(), $cents ),
+				'reference'   => Pey_CoDi_Logic::reference_for( $order->get_id(), $cents, self::site_key() ),
 				/* translators: %s: número de pedido. */
 				'description' => sprintf( __( 'Pedido %s', 'pey-codi-gateway' ), $order->get_order_number() ),
 			)
@@ -401,6 +418,8 @@ class WC_Gateway_Pey_CoDi extends WC_Payment_Gateway {
 
 	/**
 	 * Caja con el QR (todo escapado) + script de sondeo encolado con nonce.
+	 * Móvil primero: QR grande que se ajusta al ancho, pasos numerados, cuenta regresiva y ayuda para pagar
+	 * desde el mismo celular (descargar la imagen o copiar el código).
 	 *
 	 * @param WC_Order $order Pedido.
 	 */
@@ -412,28 +431,48 @@ class WC_Gateway_Pey_CoDi extends WC_Payment_Gateway {
 		$qr      = (string) $order->get_meta( self::META_QR_STRING );
 		$expires = (int) $order->get_meta( self::META_EXPIRES );
 		$paid    = $order->is_paid();
+		$has_img = '' !== $img && Pey_CoDi_Logic::valid_png_base64( $img );
+		$left    = Pey_CoDi_Logic::seconds_left( $expires, time() );
+		wp_enqueue_style( 'pey-codi', PEY_CODI_URL . 'assets/css/pey-codi.css', array(), PEY_CODI_VERSION );
 		?>
-		<section class="pey-codi-box" id="pey-codi-box" style="max-width:420px;margin:1em 0;padding:1em;border:1px solid #ddd;border-radius:8px;text-align:center">
-			<h2 style="margin-top:0"><?php esc_html_e( 'Paga con CoDi', 'pey-codi-gateway' ); ?></h2>
-			<p><?php esc_html_e( 'Abre la app de tu banco, elige CoDi y escanea este código.', 'pey-codi-gateway' ); ?></p>
-			<p><strong><?php esc_html_e( 'Total:', 'pey-codi-gateway' ); ?></strong> <?php echo wp_kses_post( $order->get_formatted_order_total() ); ?></p>
-			<?php if ( $img && Pey_CoDi_Logic::valid_png_base64( $img ) ) : ?>
-				<img id="pey-codi-qr" alt="<?php esc_attr_e( 'Código QR CoDi', 'pey-codi-gateway' ); ?>" width="260" height="260"
-					style="image-rendering:pixelated;width:260px;height:260px;margin:0 auto;display:block"
-					src="<?php echo esc_attr( 'data:image/png;base64,' . $img ); ?>" />
-			<?php endif; ?>
-			<?php if ( $qr ) : ?>
-				<details style="margin-top:.5em"><summary><?php esc_html_e( 'Ver código como texto', 'pey-codi-gateway' ); ?></summary>
-					<code style="word-break:break-all"><?php echo esc_html( $qr ); ?></code></details>
-			<?php endif; ?>
-			<?php if ( $expires > 0 ) : ?>
-				<p class="pey-codi-expires"><?php
+		<section class="pey-codi-box<?php echo $paid ? ' is-paid' : ''; ?>" id="pey-codi-box" data-left="<?php echo esc_attr( (string) $left ); ?>">
+			<h2 class="pey-codi-title"><?php esc_html_e( 'Paga con CoDi', 'pey-codi-gateway' ); ?></h2>
+			<p class="pey-codi-total"><span class="pey-codi-total-label"><?php esc_html_e( 'Total a pagar', 'pey-codi-gateway' ); ?></span>
+				<strong><?php echo wp_kses_post( $order->get_formatted_order_total() ); ?></strong></p>
+			<?php if ( ! $paid ) : ?>
+				<?php if ( $has_img ) : ?>
+					<img id="pey-codi-qr" class="pey-codi-qr" alt="<?php esc_attr_e( 'Código QR CoDi para pagar este pedido', 'pey-codi-gateway' ); ?>"
+						width="320" height="320" src="<?php echo esc_attr( 'data:image/png;base64,' . $img ); ?>" />
+				<?php endif; ?>
+				<p class="pey-codi-expires" id="pey-codi-expires" <?php echo $left > 0 ? '' : 'hidden'; ?>><?php
 					/* translators: %s: hora local de vencimiento. */
-					echo esc_html( sprintf( __( 'Vigente hasta: %s', 'pey-codi-gateway' ), wp_date( get_option( 'time_format' ), $expires ) ) );
+					echo esc_html( sprintf( __( 'Vigente hasta las %s', 'pey-codi-gateway' ), wp_date( get_option( 'time_format' ), $expires ) ) );
 				?></p>
+				<ol class="pey-codi-steps">
+					<li><?php esc_html_e( 'Abre la app de tu banco.', 'pey-codi-gateway' ); ?></li>
+					<li><?php esc_html_e( 'Entra a CoDi y elige «Escanear».', 'pey-codi-gateway' ); ?></li>
+					<li><?php esc_html_e( 'Apunta a este código y confirma el pago.', 'pey-codi-gateway' ); ?></li>
+				</ol>
 			<?php endif; ?>
-			<p id="pey-codi-status" role="status" aria-live="polite"><strong><?php echo $paid ? esc_html__( '¡Pago recibido!', 'pey-codi-gateway' ) : esc_html__( 'Esperando tu pago…', 'pey-codi-gateway' ); ?></strong></p>
-			<button type="button" class="button" id="pey-codi-renew" hidden><?php esc_html_e( 'Generar un QR nuevo', 'pey-codi-gateway' ); ?></button>
+			<p id="pey-codi-status" class="pey-codi-status" role="status" aria-live="polite"><?php
+				echo $paid ? esc_html__( '¡Pago recibido!', 'pey-codi-gateway' ) : esc_html__( 'Esperando tu pago… esta página se actualiza sola.', 'pey-codi-gateway' );
+			?></p>
+			<button type="button" class="button pey-codi-renew" id="pey-codi-renew" hidden><?php esc_html_e( 'Generar un QR nuevo', 'pey-codi-gateway' ); ?></button>
+			<?php if ( ! $paid && ( $has_img || '' !== $qr ) ) : ?>
+				<details class="pey-codi-same-phone" id="pey-codi-same-phone">
+					<summary><?php esc_html_e( '¿Pagas desde este cel?', 'pey-codi-gateway' ); ?></summary>
+					<p><?php esc_html_e( 'No puedes escanear tu propia pantalla. Guarda la imagen del QR y, en la app de tu banco, entra a CoDi › Escanear › elegir imagen de tu galería (si tu app lo permite).', 'pey-codi-gateway' ); ?></p>
+					<?php if ( $has_img ) : ?>
+						<p><a class="button" id="pey-codi-download" download="<?php echo esc_attr( 'codi-pedido-' . $order->get_order_number() . '.png' ); ?>"
+							href="<?php echo esc_attr( 'data:image/png;base64,' . $img ); ?>"><?php esc_html_e( 'Guardar imagen del QR', 'pey-codi-gateway' ); ?></a></p>
+					<?php endif; ?>
+					<?php if ( '' !== $qr ) : ?>
+						<label for="pey-codi-qr-text"><?php esc_html_e( 'Código CoDi (texto):', 'pey-codi-gateway' ); ?></label>
+						<textarea id="pey-codi-qr-text" class="pey-codi-qr-text" rows="3" readonly><?php echo esc_textarea( $qr ); ?></textarea>
+						<p><button type="button" class="button" id="pey-codi-copy"><?php esc_html_e( 'Copiar código', 'pey-codi-gateway' ); ?></button></p>
+					<?php endif; ?>
+				</details>
+			<?php endif; ?>
 		</section>
 		<?php
 		if ( $paid ) {
@@ -455,6 +494,10 @@ class WC_Gateway_Pey_CoDi extends WC_Payment_Gateway {
 					'review'   => __( 'Recibimos tu pago después de la vigencia del QR. La tienda revisará tu pedido.', 'pey-codi-gateway' ),
 					'error'    => __( 'No pudimos verificar el pago. Recarga la página.', 'pey-codi-gateway' ),
 					'renewing' => __( 'Generando un QR nuevo…', 'pey-codi-gateway' ),
+					/* translators: %s: minutos:segundos que le quedan al QR. */
+					'left'     => __( 'Vence en %s', 'pey-codi-gateway' ),
+					'copied'   => __( '¡Copiado!', 'pey-codi-gateway' ),
+					'copy'     => __( 'Copiar código', 'pey-codi-gateway' ),
 				),
 			)
 		);

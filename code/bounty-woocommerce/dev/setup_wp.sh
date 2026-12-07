@@ -28,7 +28,7 @@ wp language core install es_MX --activate >/dev/null 2>&1 || true
 wp plugin install woocommerce --activate
 wp plugin activate pey-codi-gateway
 wp option update woocommerce_currency MXN
-wp option update woocommerce_default_country "MX:CMX"
+wp option update woocommerce_default_country "MX:DF"
 wp option update woocommerce_store_address "Calle Falsa 123"
 wp option update woocommerce_store_city "Ciudad de México"
 wp option update woocommerce_store_postcode "06000"

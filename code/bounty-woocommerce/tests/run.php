@@ -47,6 +47,12 @@ check( $L::valid_store_id( 'tienda-demo' ) && ! $L::valid_store_id( 'ab' ) && ! 
 check( $L::valid_store_token( str_repeat( 'a1', 32 ) ) && ! $L::valid_store_token( 'xyz' ), 'store token' );
 check( $L::valid_backend_order_id( 'abc123' ) && ! $L::valid_backend_order_id( '../x' ) && ! $L::valid_backend_order_id( 5 ), 'order id' );
 check( 'WC-42-12345' === $L::reference_for( 42, 12345 ), 'referencia' );
+check( 'WC-ab12CD34-42-12345' === $L::reference_for( 42, 12345, 'ab12CD34' ), 'referencia con clave de sitio' );
+check( 'WC-42-12345' === $L::reference_for( 42, 12345, 'x-y' ), 'clave de sitio inválida se ignora' );
+check( $L::reference_for( 15, 100, 'sitioAAAA' ) !== $L::reference_for( 15, 100, 'sitioBBBB' ), 'dos sitios, mismo pedido: referencias distintas' );
+check( 1 === preg_match( '/^[A-Za-z0-9._:#\/-]{1,60}$/', $L::reference_for( 999999999, 5000000, str_repeat( 'z', 16 ) ) ), 'referencia larga cabe en el contrato' );
+check( ! $L::valid_site_key( '' ) && ! $L::valid_site_key( 'abc' ) && ! $L::valid_site_key( 123456 ), 'clave de sitio inválida' );
+check( 90 === $L::seconds_left( 1090, 1000 ) && 0 === $L::seconds_left( 900, 1000 ) && 0 === $L::seconds_left( 0, 1000 ), 'segundos restantes' );
 
 // PNG.
 $png = base64_encode( "\x89PNG\r\n\x1a\n" . 'datos' );
