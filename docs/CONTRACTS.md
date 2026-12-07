@@ -60,3 +60,40 @@ Para el ítem META de una tanda: `gsi1pk = "TANDA_STATUS#<status>"`, `gsi1sk = "
 B lo escribe/consulta en `DynamoRepo` y crea el índice en la tabla de moto (conftest). D lo declara en CDK.
 
 ## Cambios de A / B / E (los agentes anexan aquí)
+
+### Cambios de A (contrato Pey verificado con openapi.json v2026-10-20)
+- **Firmas públicas sin cambios.** Agregados opcionales: `PeyClient(..., get_attempts=3)`, `update_payment_link(link_id, amount)` (`POST /payment-link/update`), `PeyClient.iter_pages(fetch, max_pages=50)`, propiedad `PeyError.retriable`, kwargs opcionales en `PeyUnknownOutcome(detail, *, status, type_, request_id, body)`.
+- **Comportamiento nuevo:** POST con 500/502/504 → `PeyUnknownOutcome` (antes `PeyError`; sigue siendo subclase de `PeyError`). Montos con >2 decimales, NaN, bool o str → `ValueError`. `expiration` debe ser `int`. `clientReferenceId` > 255 → `ValueError` (antes se truncaba). `nextToken` y los ids en ruta ahora se codifican en URL.
+- **Nombres reales de campos (los dicts son la respuesta cruda de Pey, sin normalizar):**
+  - `list_*_transactions` devuelve **`{"items": [...], "nextToken": str|null}`** — NO `transactions`. `service.py`/`orders_core` ya caen a `items` (`page.get("transactions", page.get("items", []))`), pero `tests/conftest.py::FakePey.list_qr_transactions` devuelve `{"transactions": ...}` (forma no real) → B debería cambiarlo a `{"items": ..., "nextToken": None}` y paginar con `nextToken`.
+  - Cada item y `GET /transaction/{id}` usan **`id`** (no `transactionId`), `status` `PENDING|PAID`, `amount` en pesos, `datePaid` unix. Los items del listado de QR pueden venir `PENDING` → `tanda_core/service.py::reconcile_round` usa `tx.get("status", "PAID")` (default PAID): mejor default `""` como hace orders_core.
+  - `create_qr` → `{id, qrString, qrImage}` (`qrImage` PNG base64 sin prefijo `data:`, o `null`). Sin cambios.
+  - `create_push` → `{transactionId, codiId}`. Sin cambios.
+  - `register_bank_account` → `{id, codiStatus}`; `get_bank_account` → `{id, ..., codiStatus, errorMessage?}`. Sin cambios.
+  - Webhook `bank.account.updated`: el id viene en **`bankAccountId`** (no `id`) y trae `codiStatus: "ACTIVE"`; solo se envía al activarse. El alias `bank_account.updated` en `service.py` no existe en la doc (inofensivo).
+  - Webhooks QR/PN: cuerpo plano `{type, amount, apiKeyId, bankAccountId?, codiQrId (solo QR), concept, datePaid, metadata{clabe, bankCode, accountType, description, trackingKey, externalMetadata}, numRef, transactionId}`. Coincide con lo que ya consume `service.py`/`orders_core`. `metadata.clabe` es la CLABE del **pagador**: no guardarla ni mostrarla.
+
+### Cambios de B (backend y seguridad)
+**HTTP (front C debe ajustar lo marcado con ⚠️):**
+- ⚠️ `POST /tandas/{id}/members` → 201 `{memberId, slot, bankStatus, memberToken, memberTokenExpiresAt}`. `memberToken` es **opaco** con formato `v1.<exp>.<gen>.<hmac>`, expira a los **90 días** (`memberTokenExpiresAt`, Unix s). El formato viejo (HMAC sin expiración) **ya no se acepta** (no hay nada desplegado).
+- ➕ `POST /tandas/{id}/members/{memberId}/token` [ese mismo miembro, headers X-Member-Id/X-Member-Token vigentes] → 200 `{memberToken, memberTokenExpiresAt, refreshAfter}`. Invalida todos los tokens previos de ese miembro. El front debe guardar el nuevo y rotar cuando `now > refreshAfter` (15 días antes de expirar). Token expirado → 401 `token_expired` (no hay recuperación sin OTP: riesgo conocido).
+- ⚠️ `POST /tandas/{id}/rounds/{n}/charge` → agrega `expiresAt` (Unix s) además de `expiresInSeconds`.
+- ⚠️ Errores: cuerpo `{error, message[, retryAfterSeconds][, peyType]}`; header `retry-after` en 429/503. Códigos nuevos/cambiados:
+  - 400: `bad_json` (JSON mal formado / no objeto), `bad_name`, `bad_amount` (0.01–50,000.00, máx. 2 decimales), `bad_frequency`, `bad_mode`, `bad_max_members` (3–30), `bad_phone` (10 dígitos; tolera espacios, guiones y +52), `bad_clabe`, `bad_slot`, `bad_start_date` (AAAA-MM-DD, entre hoy−31 y hoy+366 días), `bad_note` (≤300), `bad_round`, `consent_required` (`consent` debe ser `true` booleano).
+  - 401 `unauthorized` | `token_expired`. ⚠️ 403 `not_organizer` (antes 401) al iniciar sin ser organizador; 403 `not_recipient` (antes 400).
+  - 409: `tanda_not_open`, `tanda_full`, `slot_taken`, `phone_already_joined` (nuevo), `tanda_not_full`, `accounts_not_active`, `round_not_collecting`, `already_paid`, `round_not_funded`, `already_confirmed` (nuevo: confirmación doble), `round_not_disputable` (nuevo), `recipient_account_not_active` (antes 400).
+  - 413 `body_too_large` (>16 KB). 429 `rate_limited`.
+  - Pey: ⚠️ `pey_charge_failed` / `pey_bank_account_failed` ahora **422** (antes 502) con `peyType`; 503 `pey_unavailable` | `pey_rate_limited` | `pey_unknown_outcome` | `charge_in_doubt` (con `retryAfterSeconds`); 502 `pey_auth_failed` | `pey_bad_response`; 422 `charge_not_allowed` (tope de seguridad del cliente).
+  - 500 `internal` (nunca se filtran trazas).
+- Límites (ventana fija, DynamoDB `RL#...` con `ttl`): crear tanda 20/h por IP; unirse 60/10 min por IP y 40/10 min por tanda; auth fallida 30/10 min por IP y 10/10 min por miembro (mientras dure, ni el token correcto pasa); cobrar 6/10 min por miembro; rotar 5/h por miembro. IP = `requestContext.identity.sourceIp` (se guarda hasheada).
+- `GET /tandas/{id}/events`: `data` ya no incluye `member` (id interno). `double_payment` y `charge_unknown_outcome` son tipos de evento nuevos (sin PII).
+- Webhook: 413 si el cuerpo > 256 KB; 400 si base64 inválido; 500 si `GET /transaction` falla (Pey reintenta). Eventos aceptados: `codi.qr.payment_received`, `codi.pn.payment_received`, `bank.account.updated` (se quitó el alias inexistente).
+
+**Python (TandaService; firmas existentes sin cambios de nombres/kwargs):**
+- `create_tanda`/`add_member`/`start_tanda`/`dispute_round` aceptan valores **crudos** del JSON y validan/normalizan (p.ej. `start_date` puede ser `date` o `"AAAA-MM-DD"`, `max_members` `"12"`). `TandaError(code, message, *, http_status=None, retry_after=None, extra=None)`.
+- Nuevos: `issue_member_token(tid, mid, app_secret)`, `authenticate_member(tid, mid, token, app_secret) -> Member`, `rotate_member_token(tid, mid, app_secret)`. `handlers.api.make_token` se eliminó (usar los anteriores).
+- Modelos: `Member.token_gen: int = 0`, `Contribution.charge_unknown_at: Optional[int] = None` (con default: ítems viejos siguen leyendo).
+- Repo: `put_tanda(t, *, expected_status=None) -> bool` (escribe `gsi1pk/gsi1sk`), `put_round(r, *, expected_status=None) -> bool`, `put_contribution(c, *, unless_status=None) -> bool` (condicionales), `list_tandas` = Query a `GSI1` (**ya no hay Scan**), `incr_counter/get_counter` (UpdateItem ADD). Acciones DynamoDB usadas: GetItem, PutItem (con ConditionExpression), UpdateItem, Query (tabla e `index/GSI1`). Nada más.
+- Módulos nuevos (B): `tanda_core/validation.py`, `tanda_core/security.py` (tokens + RateLimiter), `tanda_core/logs.py` (`log(event, level, **campos)` JSON a stdout con enmascarado de teléfonos/CLABEs/tokens/llaves; `LOG_LEVEL`), `tanda_core/peyfields.py` (**único lugar** donde se leen campos de Pey; si A cambia nombres, se ajusta ahí).
+- Pey sin idempotency key: si `create_qr` da `PeyUnknownOutcome`, la cuota queda en `charge_unknown_at` y durante 60 s el cobro responde 503 `charge_in_doubt` sin llamar a Pey; después se permite un QR nuevo (el anterior nadie lo vio). Si ya había un QR conocido, antes de crear otro se concilia con `list_qr_transactions` (solo `PAID` cuenta) y, si ya se pagó, responde 409 `already_paid`.
+- Pagos: un QR puede pagarse varias veces → la cuota se acredita una sola vez (escritura condicional); un segundo pago queda como evento `double_payment` (para devolución fuera de la app). Mismo `transactionId` en otra cuota → `duplicate_other`.
