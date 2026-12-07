@@ -121,7 +121,7 @@ class Run:
         btn = page.get_by_role("link", name=re.compile("Pagar mi cuota"))
         expect(btn).to_be_visible()
         btn.click()
-        page.wait_for_selector(".qrbox svg, .qrbox img")
+        page.wait_for_selector(".qrbox > svg, .qrbox > img")
         expect(page.locator(".waiting")).to_contain_text("Esperando")
         expect(page.locator(".pay__to")).to_contain_text("para #1")
         if shoot:
@@ -136,7 +136,7 @@ class Run:
                 assert txt == expected, f"QR decodificado {txt!r} != qrString {expected!r}"
                 print("  QR decodificado OK:", txt)
         expect(page.locator(".waiting--paid")).to_contain_text("Pagada", timeout=20000)
-        expect(page.locator(".qrbox svg, .qrbox img")).to_have_count(0)  # el QR se oculta tras pagar
+        expect(page.locator(".qrbox > svg, .qrbox > img")).to_have_count(0)  # el QR se oculta tras pagar
         if shoot:
             self.shot(page, "07-pagado-celebracion", full=False)
         page.wait_for_url(re.compile(rf"#/t/{tid}$"), timeout=10000)
@@ -152,7 +152,8 @@ def flow(run: Run):
     org.get_by_role("link", name="Crear una tanda").click()
     org.fill("#c-name", "Tanda de la oficina")
     org.fill("#c-amount", "500")
-    org.get_by_text("Quincenal").click() if run.kind == "desktop" else None
+    if run.kind == "desktop":
+        org.check("input[name=c-freq][value=biweekly]")
     org.fill("#c-members", "3")
     org.locator("#c-members").dispatch_event("input")
     expect(org.locator(".preview")).to_contain_text("$1,000.00")
@@ -163,6 +164,7 @@ def flow(run: Run):
     tid = re.search(r"#/t/([\w-]+)/", org.url).group(1)
     run.join(org, PEOPLE[0], shoot_errors=True)
     expect(org.locator(".slot").first).to_contain_text("(tú)")
+    org.wait_for_timeout(4500)  # que se vaya el aviso
     run.shot(org, "05-libro-abierto-organizador")
 
     friends = []
@@ -212,6 +214,17 @@ def flow(run: Run):
     expect(org.get_by_role("link", name=re.compile("Pagar mi cuota"))).to_be_visible()
     org.wait_for_timeout(4500)
     run.shot(org, "10-ronda2-siguiente")
+
+    # Rotación de token: forzamos refreshAfter al pasado → al abrir el libro el front pide un token nuevo y lo guarda
+    get_tok = "JSON.parse(localStorage.getItem('tandaClara:v1')).members[%r].token" % tid
+    old_tok = org.evaluate(get_tok)
+    assert old_tok.startswith("v1."), "se esperaba token opaco v1.* del backend real"
+    org.evaluate("""(tid) => { const s = JSON.parse(localStorage.getItem('tandaClara:v1'));
+        s.members[tid].tokenRefreshAfter = 1; localStorage.setItem('tandaClara:v1', JSON.stringify(s)); }""", tid)
+    org.reload()
+    org.wait_for_function(f"{get_tok} !== {old_tok!r}", timeout=10000)
+    expect(org.get_by_role("link", name=re.compile("Pagar mi cuota"))).to_be_visible()  # el token nuevo sí autentica
+    print("  rotación de token OK")
 
     # Vista pública de alguien que no es integrante + error legible
     viewer = run.page()

@@ -124,7 +124,8 @@ class DevPey:
         return self.transactions[tx_id]
 
     def list_qr_transactions(self, qr_id, next_token=None):
-        return {"transactions": []}
+        # Forma real de Pey (ver docs/CONTRACTS.md "Cambios de A"): {"items": [...], "nextToken": null}
+        return {"items": [dict(t) for t in self.transactions.values() if t.get("qrId") == qr_id], "nextToken": None}
 
 
 PEY = DevPey()
@@ -142,7 +143,7 @@ def simulate_payment(tanda_id: str, rnd: int, member_id: str) -> dict:
         tx_id = "TXDEV" + secrets.token_hex(6).upper()
         tracking = "CODI" + time.strftime("%y%m%d") + secrets.token_hex(5).upper()
         now = int(time.time())
-        PEY.transactions[tx_id] = {"id": tx_id, "status": "PAID", "amount": amount, "datePaid": now}
+        PEY.transactions[tx_id] = {"id": tx_id, "status": "PAID", "amount": amount, "datePaid": now, "qrId": c.qr_id}
         body = json.dumps({
             "amount": amount, "transactionId": tx_id, "type": "codi.qr.payment_received", "datePaid": now,
             "concept": "Tanda", "codiQrId": c.qr_id or "",
@@ -193,7 +194,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _lambda(self, method: str, path: str):
         body = self._body() if method == "POST" else ""
-        event = {"httpMethod": method, "path": path, "headers": dict(self.headers.items()), "body": body or None}
+        event = {"httpMethod": method, "path": path, "headers": dict(self.headers.items()), "body": body or None,
+                 "requestContext": {"identity": {"sourceIp": self.client_address[0]}, "requestId": secrets.token_hex(6)}}
         delay = float(self.headers.get("X-Dev-Delay-Ms") or 0) / 1000  # para ver skeletons en pruebas
         if delay:
             time.sleep(min(delay, 5))

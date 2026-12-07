@@ -133,6 +133,7 @@
     '137': 'BanCoppel', '638': 'Nu México', '646': 'STP', '722': 'Mercado Pago',
   };
   const digits = (v) => String(v || '').replace(/\D+/g, '');
+  const validName = (n) => n.length >= 2 && n.length <= 60 && !/[<>]/.test(n);
 
   // ======================================================================= Almacenamiento local
   // Por tanda: {memberId, token, slot, name, clabeLast4, isOrganizer, tandaName}. Sin teléfono ni CLABE completa.
@@ -163,11 +164,13 @@
 
   // ======================================================================= API
   class ApiError extends Error {
-    constructor(code, message, status) {
+    constructor(code, message, status, retryAfter, extra) {
       super(message || code);
       this.code = code;
       this.detail = message || '';
       this.status = status || 0;
+      this.retryAfter = Number(retryAfter) > 0 ? Math.min(3600, Math.ceil(Number(retryAfter))) : 0;
+      this.extra = extra || {};
     }
   }
   async function api(path, opts) {
@@ -195,16 +198,37 @@
     try { data = await res.json(); } catch (_) { data = null; }
     if (!res.ok) {
       const code = data && typeof data.error === 'string' ? data.error : `http_${res.status}`;
-      throw new ApiError(code, data && typeof data.message === 'string' ? data.message : '', res.status);
+      const ra = (data && data.retryAfterSeconds) || res.headers.get('retry-after');
+      throw new ApiError(code, data && typeof data.message === 'string' ? data.message : '', res.status, ra, data);
     }
     return data || {};
   }
 
   // Si el backend rota el token (B puede agregarlo), guardamos el nuevo sin romper nada.
+  // El token es opaco (hoy "v1.<exp>.<gen>.<hmac>", 90 días): nunca lo interpretamos, solo guardamos sus fechas.
+  function tokenTimes(data) {
+    const exp = Number(data.memberTokenExpiresAt || data.tokenExpiresAt) || null;
+    const ra = Number(data.refreshAfter) || (exp ? exp - 15 * 86400 : null);
+    return { tokenExpiresAt: exp, tokenRefreshAfter: ra };
+  }
   function absorbToken(tid, data) {
     if (!data || typeof data !== 'object') return;
-    const tok = data.memberToken || data.token || (data.auth && data.auth.token);
-    if (typeof tok === 'string' && tok.length > 8) setMe(tid, { token: tok, tokenExpiresAt: data.tokenExpiresAt || data.expiresAt || null });
+    const tok = data.memberToken || (data.auth && data.auth.token);
+    if (typeof tok === 'string' && tok.length > 8) setMe(tid, Object.assign({ token: tok }, tokenTimes(data)));
+  }
+  let rotating = null;
+  async function ensureFreshToken(tid) {
+    const me = getMe(tid);
+    if (!me || !me.memberId) return;
+    const now = Date.now() / 1000;
+    if (!me.tokenRefreshAfter || now < me.tokenRefreshAfter) return;
+    if (me.tokenExpiresAt && now >= me.tokenExpiresAt) return; // ya venció: el servidor responderá token_expired
+    if (rotating) return rotating;
+    rotating = api(`/tandas/${encodeURIComponent(tid)}/members/${encodeURIComponent(me.memberId)}/token`, { method: 'POST', body: {}, auth: me })
+      .then((d) => absorbToken(tid, d))
+      .catch(() => { /* se reintenta en la próxima carga */ })
+      .finally(() => { rotating = null; });
+    return rotating;
   }
 
   const ERRORS = {
@@ -213,13 +237,30 @@
     not_found: 'No encontramos lo que buscabas.',
     internal: 'Algo falló de nuestro lado. Inténtalo de nuevo en un momento.',
     unauthorized: 'No pudimos confirmar que eres integrante de esta tanda. Ábrela desde el mismo celular con el que te uniste.',
-    token_expired: 'Tu acceso venció por seguridad. Vuelve a abrir tu link personal o pide uno nuevo a quien organiza.',
-    invalid_token: 'Tu acceso ya no es válido. Vuelve a abrir tu link personal o pide uno nuevo a quien organiza.',
+    token_expired: 'Tu acceso venció. Vuelve a unirte o pide ayuda a quien organiza.',
+    not_organizer: 'Solo quien organiza la tanda puede iniciarla.',
+    already_confirmed: 'Esta ronda ya estaba confirmada como recibida.',
+    phone_already_joined: 'Ese celular ya está en esta tanda. Cada integrante usa su propio número.',
+    round_not_disputable: 'Esta ronda ya no se puede reportar.',
+    bad_json: 'Los datos enviados no son válidos. Recarga la página e inténtalo de nuevo.',
+    bad_slot: 'Ese lugar no es válido.',
+    bad_start_date: 'La fecha de inicio debe estar entre hace un mes y dentro de un año.',
+    bad_note: 'El reporte puede tener hasta 300 caracteres.',
+    bad_round: 'Esa ronda no es válida.',
+    body_too_large: 'Los datos son demasiado largos.',
+    rate_limited: 'Demasiados intentos seguidos. Espera un momento.',
+    pey_unavailable: 'CoDi (Pey) no responde en este momento.',
+    pey_rate_limited: 'CoDi (Pey) está recibiendo muchas solicitudes.',
+    pey_unknown_outcome: 'No supimos si CoDi generó tu cobro. Para no duplicarlo, espera un momento.',
+    charge_in_doubt: 'Estamos verificando un cobro anterior para no duplicarlo. Espera un momento.',
+    pey_auth_failed: 'El servicio de cobros no está disponible (configuración). Avisa a quien organiza.',
+    pey_bad_response: 'CoDi respondió algo inesperado. Inténtalo de nuevo en un minuto.',
+    charge_not_allowed: 'Este cobro supera el límite de seguridad de la app.',
     tanda_not_found: 'No encontramos esa tanda. Revisa el link o el código.',
     round_not_found: 'Esa ronda no existe en esta tanda.',
     contribution_not_found: 'En esta ronda no tienes cuota que pagar (a quien recibe no le toca pagar).',
-    bad_name: 'Escribe un nombre (máximo 60 caracteres).',
-    bad_amount: 'La cuota debe ser mayor a $0.',
+    bad_name: 'Escribe un nombre de 2 a 60 caracteres, sin < ni >.',
+    bad_amount: 'La cuota debe ser de $0.01 a $50,000 (máximo 2 decimales).',
     bad_frequency: 'Elige si la tanda es semanal, quincenal o mensual.',
     bad_mode: 'Elige cómo se cobra la tanda.',
     bad_max_members: 'Una tanda necesita de 3 a 30 integrantes.',
@@ -236,7 +277,7 @@
     recipient_account_not_active: 'La CLABE de quien recibe aún no está activa en CoDi. Inténtalo más tarde.',
     not_recipient: 'Solo quien recibe esta ronda puede hacer esto.',
     round_not_funded: 'Aún no llegan todas las cuotas de esta ronda.',
-    pey_charge_failed: 'No pudimos generar tu QR de cobro con CoDi. Inténtalo de nuevo en un minuto.',
+    pey_charge_failed: 'CoDi rechazó generar tu QR de cobro. Inténtalo de nuevo en un minuto.',
     pey_bank_account_failed: 'No pudimos registrar tu CLABE en CoDi. Revisa que sea correcta y que tu banco opere CoDi.',
     pey_not_configured: 'El servicio de cobros no está configurado todavía.',
     pey_verify_failed: 'No pudimos confirmar el pago con CoDi. Lo reintentaremos solos.',
@@ -251,6 +292,7 @@
       else text = 'No se pudo completar la acción. Revisa los datos e inténtalo de nuevo.';
     }
     if (DETAIL_OK.has(err.code) && err.detail && err.detail !== err.code) text += ` (${err.detail})`;
+    if (err.retryAfter) text += ` Puedes reintentar en ${err.retryAfter} s.`;
     return { title: err.code === 'already_paid' ? 'Listo' : 'No se pudo completar', text };
   }
 
@@ -563,7 +605,7 @@
     let members = 5;
     const errBox = h('div', { 'aria-live': 'polite' });
     const nameIn = h('input', { class: 'input', id: 'c-name', name: 'name', maxlength: '60', required: true, autocomplete: 'off', placeholder: 'Ej. Tanda de la oficina' });
-    const amountIn = h('input', { class: 'input', id: 'c-amount', name: 'amount', type: 'number', inputmode: 'decimal', min: '1', step: '0.01', required: true, placeholder: '500', 'aria-describedby': 'c-amount-err' });
+    const amountIn = h('input', { class: 'input', id: 'c-amount', name: 'amount', type: 'number', inputmode: 'decimal', min: '0.01', max: '50000', step: '0.01', required: true, placeholder: '500', 'aria-describedby': 'c-amount-err' });
     const membersIn = h('input', { class: 'input num', id: 'c-members', name: 'members', type: 'number', inputmode: 'numeric', min: '3', max: '30', value: String(members), 'aria-describedby': 'c-members-hint' });
     const nameErr = h('p', { class: 'err', id: 'c-name-err' });
     const amountErr = h('p', { class: 'err', id: 'c-amount-err' });
@@ -613,8 +655,8 @@
       const name = nameIn.value.trim(), amount = Number(amountIn.value);
       nameErr.textContent = ''; amountErr.textContent = '';
       nameIn.removeAttribute('aria-invalid'); amountIn.removeAttribute('aria-invalid');
-      if (!name || name.length > 60) { nameErr.textContent = 'Ponle un nombre (máximo 60 caracteres).'; nameIn.setAttribute('aria-invalid', 'true'); ok = false; }
-      if (!(amount > 0) || Math.round(amount * 100) !== amount * 100) { amountErr.textContent = 'Escribe una cuota mayor a $0 (máximo 2 decimales).'; amountIn.setAttribute('aria-invalid', 'true'); ok = false; }
+      if (!validName(name)) { nameErr.textContent = 'Ponle un nombre de 2 a 60 caracteres, sin < ni >.'; nameIn.setAttribute('aria-invalid', 'true'); ok = false; }
+      if (!(amount >= 0.01 && amount <= 50000) || Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) { amountErr.textContent = 'Escribe una cuota de $0.01 a $50,000 (máximo 2 decimales).'; amountIn.setAttribute('aria-invalid', 'true'); ok = false; }
       if (!ok) { (nameErr.textContent ? nameIn : amountIn).focus(); return; }
       const body = {
         name, contributionMxn: amount, maxMembers: members,
@@ -723,7 +765,7 @@
         const name = nameIn.value.trim(), phone = digits(phoneIn.value).replace(/^52(?=\d{10}$)/, ''), clabe = digits(clabeIn.value);
         let first = null;
         nameErr.textContent = ''; nameIn.removeAttribute('aria-invalid');
-        if (!name) { nameErr.textContent = 'Escribe tu nombre.'; nameIn.setAttribute('aria-invalid', 'true'); first = first || nameIn; }
+        if (!validName(name)) { nameErr.textContent = 'Escribe tu nombre (2 a 60 caracteres, sin < ni >).'; nameIn.setAttribute('aria-invalid', 'true'); first = first || nameIn; }
         if (phone.length !== 10) { phoneErr.textContent = 'El celular debe tener 10 dígitos, sin lada internacional.'; phoneIn.setAttribute('aria-invalid', 'true'); first = first || phoneIn; }
         if (!checkClabe(true)) first = first || clabeIn;
         if (!consentIn.checked) { consentErr.textContent = 'Para unirte necesitas marcar la casilla de aceptación.'; consentBox.setAttribute('data-invalid', 'true'); first = first || consentIn; }
@@ -733,12 +775,11 @@
           const body = { name, phone, consent: true };
           if (clabe) body.clabe = clabe;
           const res = await api(`/tandas/${encodeURIComponent(tid)}/members`, { method: 'POST', body });
-          setMe(tid, {
+          setMe(tid, Object.assign({
             memberId: res.memberId, token: res.memberToken, slot: res.slot, name,
             clabeLast4: clabe ? clabe.slice(-4) : '', bankStatus: res.bankStatus || null,
             isOrganizer: asOrg, tandaName: t.name, joinedAt: Date.now(),
-            tokenExpiresAt: res.tokenExpiresAt || res.expiresAt || null,
-          });
+          }, tokenTimes(res)));
           sessionStorage.setItem('tc:justJoined', tid);
           location.hash = `#/t/${encodeURIComponent(tid)}`;
         } catch (err) {
@@ -780,6 +821,7 @@
 
     async function load(first) {
       let d;
+      if (first) ensureFreshToken(tid);
       try {
         d = await api(`/tandas/${encodeURIComponent(tid)}`);
       } catch (err) {
@@ -1167,6 +1209,7 @@
     async function getCharge(force) {
       const c = !force && cachedCharge();
       if (c) return c;
+      await ensureFreshToken(tid);
       const d = await api(`/tandas/${encodeURIComponent(tid)}/rounds/${n}/charge`, { method: 'POST', body: {}, auth: getMe(tid) });
       absorbToken(tid, d);
       d.expiresAtMs = expiryMs(d);
@@ -1207,12 +1250,32 @@
         d = await getCharge(force);
       } catch (err) {
         if (destroyed) return;
-        const box = h('div', { class: 'card stack' }, errorBox(err),
-          err.code === 'already_paid' || err.code === 'contribution_not_found' || err.code === 'round_not_collecting'
-            ? h('a', { class: 'btn btn--primary btn--block', href: base, text: 'Ver el libro' })
-            : h('button', { class: 'btn btn--primary btn--block', onclick: () => start(true), text: 'Intentar de nuevo' }));
-        wrap.replaceChildren(backLink(base, 'Volver al libro'), box);
-        if (err.code === 'already_paid') sessionStorage.removeItem(cacheKey);
+        if (err.code === 'already_paid') {
+          // 409 en charge = la cuota ya está pagada (p.ej. se concilió un QR anterior): se pinta como pagada.
+          sessionStorage.removeItem(cacheKey);
+          wrap.replaceChildren(backLink(base, 'Volver al libro'),
+            h('h1', { class: 'sr-only', text: `Cuota de la ronda ${n} pagada` }),
+            h('div', { class: 'card pay stack' },
+              h('div', { class: 'qrbox qrbox--paid' }, h('div', { class: 'qrbox__overlay' }, h('div', { class: 'bigcheck' }, icon('check')))),
+              h('div', { class: 'waiting waiting--paid', role: 'status' }, icon('check'), 'Pagada ✓'),
+              h('p', { class: 'muted', text: 'Tu cuota de esta ronda ya está registrada. No necesitas pagar otra vez.' }),
+              h('a', { class: 'btn btn--jade btn--lg btn--block', href: base, text: 'Ver el libro' })));
+          return;
+        }
+        let retryBtn = null;
+        if (!['contribution_not_found', 'round_not_collecting', 'not_recipient', 'token_expired', 'unauthorized', 'tanda_not_found'].includes(err.code)) {
+          retryBtn = h('button', { class: 'btn btn--primary btn--block', type: 'button', onclick: () => start(true), text: 'Intentar de nuevo' });
+          if (err.retryAfter) {
+            // Pey sin idempotencia: no reintentamos solos; el botón se habilita al terminar la espera y el usuario decide.
+            let left = err.retryAfter;
+            retryBtn.disabled = true;
+            const paint = () => { retryBtn.textContent = left > 0 ? `Intentar de nuevo en ${left} s` : 'Intentar de nuevo'; retryBtn.disabled = left > 0; };
+            paint();
+            const iv = setInterval(() => { left--; paint(); if (left <= 0 || destroyed) clearInterval(iv); }, 1000);
+          }
+        }
+        wrap.replaceChildren(backLink(base, 'Volver al libro'), h('h1', { class: 'sr-only', text: 'No se pudo generar el QR' }),
+          h('div', { class: 'card stack' }, errorBox(err), retryBtn || h('a', { class: 'btn btn--primary btn--block', href: base, text: 'Ver el libro' })));
         return;
       }
       if (destroyed) return;
@@ -1297,10 +1360,9 @@
       // Un QR CoDi puede pagarse varias veces mientras no venza: lo ocultamos en cuanto se registra el pago.
       qrbox.className = 'qrbox qrbox--paid';
       qrbox.replaceChildren(h('div', { class: 'qrbox__overlay' }, h('div', { class: 'bigcheck' }, icon('check'))));
-      timer.replaceChildren(icon('check'), 'Pagada');
-      timer.className = 'timer';
-      setStatus('paid', c.trackingKey ? 'Pagada ✓ · ' : 'Pagada ✓');
-      if (c.trackingKey) status.append(h('span', null, 'rastreo ', h('span', { class: 'trk', text: c.trackingKey })));
+      timer.hidden = true;
+      setStatus('paid', '¡Pagada!');
+      if (c.trackingKey) status.append(h('span', { class: 'trk-line' }, 'Clave de rastreo ', h('span', { class: 'trk', text: c.trackingKey })));
       announce(`¡Pago recibido! Tu cuota de la ronda ${n} quedó registrada${c.trackingKey ? ` con clave de rastreo ${c.trackingKey}` : ''}.`, true);
       confetti();
       const card = body.firstChild;
