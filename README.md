@@ -82,7 +82,7 @@ Pero toda tanda tiene el mismo **jefe final** 👹: *el tandero que guarda el di
 | **3-1** | 💰 **Cobro real** | QR de $0.01 pagado desde app bancaria → webhook firmado verificado en AWS | ✅ Cleared |
 | **3-2** | ☁️ **Deploy** | AWS `us-east-1` con CloudFront HTTPS, WAF y secretos | ✅ Cleared |
 | **3-3** | 🎥 **Grabación** | Cobro CoDi real en pantalla (jueves) | 🔒 Necesita a Saul |
-| **👑** | 🚀 **Envío** | Sábado 12 dic, **antes de las 18:00** (cierra 23:59 CDMX) | ⏳ |
+| **👑** | 🚀 **Envío** | Meta: sábado 12 dic (cierre oficial: **mar 15 dic, 23:59 CDMX**) | ⏳ |
 
 > 🧾 Detalle de lo hecho, lo verificado y lo bloqueado en **[STATUS.md](STATUS.md)**. Decisiones en **[docs/DECISIONS.md](docs/DECISIONS.md)**.
 

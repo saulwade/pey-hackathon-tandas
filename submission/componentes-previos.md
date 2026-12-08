@@ -5,7 +5,7 @@ Si usaste un editor de video con plantillas, música o recursos de terceros, agr
 
 ## Código del proyecto
 
-- Todo el código y la documentación del repositorio (backend en Python, infraestructura CDK, front-end web, pruebas, scripts, plugin de WooCommerce, app de Shopify, pitch deck y video de motion graphics) se generó **a partir del 6 de diciembre de 2026**, dentro del periodo del evento (14 de noviembre al 12 de diciembre de 2026).
+- Todo el código y la documentación del repositorio (backend en Python, infraestructura CDK, front-end web, pruebas, scripts, plugin de WooCommerce, app de Shopify, pitch deck y video de motion graphics) se generó **a partir del 6 de diciembre de 2026**, dentro del periodo del evento (14 de noviembre al 15 de diciembre de 2026).
 - Se generó **con asistencia de IA (Claude, de Anthropic)**, que las bases del hackatón permiten, bajo la dirección y revisión del equipo.
 - La integración con CoDi/Pey (QR, push, cuentas bancarias, transacciones y webhooks) se construyó durante el evento, a partir de la documentación pública de Pey (https://docs.pey.mx/openapi.json).
 - El generador de QR y los íconos del front-end son propios; la interfaz usa las fuentes del sistema (sin fuentes ni CDNs externos).

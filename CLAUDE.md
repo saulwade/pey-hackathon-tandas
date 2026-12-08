@@ -1,7 +1,7 @@
 # CLAUDE.md — Tanda Clara (Hackatón México 2026 · Pey / CoDi)
 
 ## Misión
-Entregar antes del **sáb 12 dic 2026, 23:59 CDMX** (meta: enviar a las 18:00) una app que gane el hackatón de Pey: tandas con cuotas CoDi que liquidan directo a la CLABE de quien recibe, libro público, sin custodia. Criterios: CoDi/Pey 30 · impacto 25 · ejecución 15 · UX 15 · originalidad 15.
+Entregar antes del **mar 15 dic 2026, 23:59 CDMX** (cierre ampliado por Pey; meta interna: enviar el sáb 12 dic) una app que gane el hackatón de Pey: tandas con cuotas CoDi que liquidan directo a la CLABE de quien recibe, libro público, sin custodia. Criterios: CoDi/Pey 30 · impacto 25 · ejecución 15 · UX 15 · originalidad 15.
 
 ## Estructura
 - `docs/` investigación y plan (empieza por 01, 08, 07).

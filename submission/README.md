@@ -1,6 +1,6 @@
 # Entrega · Tanda Clara (Hackatón México 2026 de Pey)
 
-Cierre: **sáb 12 dic 2026, 23:59 CDMX**. Meta: enviar a las **18:00**.
+Cierre: **mar 15 dic 2026, 23:59 CDMX** (ampliado). Meta interna: enviar el sáb 12 dic.
 
 | Entregable | Archivo | Límite |
 |---|---|---|

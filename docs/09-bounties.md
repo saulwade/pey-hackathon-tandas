@@ -3,7 +3,15 @@
 ## Lo verificado (pey.build/prizes, 2026-12-06)
 - **$60,000 MXN + 12 meses del plan MAX**, una persona/equipo ganador por bounty; **puede quedar desierta**.
 - Requisitos técnicos (aplican a ser elegible): **AWS CDK** para desplegar todo, **Lambda + API Gateway en Python**, **DynamoDB** (si guardas datos).
-- Cierre 12 dic, anuncio 14 dic.
+- Cierre **15 dic 23:59** (inscripción a bounties en el Portal hasta el cierre de Postulación, mismo día), anuncio **19 dic** (reglas releídas 7 dic).
+
+## Reglas oficiales §15 (hackatonmexico.com/reglas, releídas 7 dic)
+- Un bounty **no es un premio ordinario**: el patrocinador (Pey) **compra** el desarrollo. Si ganas, firmas la **cesión de derechos patrimoniales del "Entregable del Bounty"** (el plugin / la app), no del resto del proyecto. Tanda Clara sigue siendo tuya.
+- Se puede ganar premio general **y** bounty. Un proyecto puede inscribirse en varios bounties si cada uno tiene un **entregable distinto** (plugin WordPress ≠ app Shopify).
+- Inscripción: "en el Portal, por Proyecto, hasta el cierre de Postulación" (15 dic 23:59). **El portal (7 dic) no tiene ningún campo de bounty** (Editar = título y descripción; Enviar = producto, demo, instrucciones).
+- El patrocinador debía publicar el "Reto" (especificación + criterios) a más tardar el 30 nov en el Documento de Premios. **Lo único publicado (pey.build/prizes) son los requisitos técnicos** (CDK, Lambda + API Gateway en Python, DynamoDB) y "puede quedar desierto si ningún proyecto cumple los estándares".
+- Validación: Pey puede pedir código, repos y demos adicionales; decisión definitiva. Renuncia posible sin penalidad antes de firmar.
+- Pago: 30 días tras firmar la cesión y entregar código, docs, activos e instrucciones (y transferir el repo si aplica).
 
 ## Lo NO especificado
 Qué debe hacer exactamente el proyecto de cada bounty, entregables y criterios ("los estándares"). Tampoco se dice si un mismo proyecto puede ganar premio general + bounty. **Pregunta al organizador.**

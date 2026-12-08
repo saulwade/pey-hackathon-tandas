@@ -9,8 +9,8 @@ Hackatón en línea de **Pey** (fintech mexicana, API para cobros **CoDi** y pag
 | Hito | Fecha |
 |---|---|
 | Inicio | 14 nov 2026 |
-| **Cierre de entregas** | **12 dic 2026, 23:59** |
-| Resultados | 14 dic 2026 |
+| **Cierre de entregas** | **15 dic 2026, 23:59** (ampliado; antes 12 dic) |
+| Resultados | 19 dic 2026 |
 Hoy es **6 dic 2026 (domingo)** → quedan **6 días**. ⚠️ Revisa si hay fecha límite de registro/aplicación (vi mención de 10 dic; no verificado).
 
 ## Qué hay que entregar
