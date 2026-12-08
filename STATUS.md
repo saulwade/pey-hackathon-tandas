@@ -8,7 +8,7 @@
 | Tanda de **12 integrantes** de punta a punta (12 rondas, 132 pagos por webhook, confirmaciones, ledger sin PII) | `tests/test_b_e2e.py` |
 | Revisión de seguridad independiente: 6 fallas corregidas (secretos fail-open, ruteo de webhook, metadata cruzada, etc.) | `tests/test_g_adversarial.py` (94 casos), `docs/15-revision-seguridad.md` |
 | **Suite completa: 547 passed, 1 skipped** | `make test` tras integrar CORE, PITCH, WORDPRESS y SHOPIFY (7 dic) |
-| **Cumplimiento §7:** sin modo `collector` (API → 400 `mode_not_allowed`, front sin la opción); el dinero nunca pasa por una cuenta del proyecto. Correo a legal@pey.mx enviado (texto exacto en `submission/correo-legal-pey.md`) | pytest + revisión de textos (cero menciones de collector en `submission/` y `video/`) |
+| **Cumplimiento §7:** sin modo `collector` (API → 400 `mode_not_allowed`, front sin la opción); el dinero nunca pasa por una cuenta del proyecto. Correo a legal@pey.mx enviado y **respondido el 7 dic: esquema válido, sin ajustes** (texto y resumen en `submission/correo-legal-pey.md`) | pytest + revisión de textos (cero menciones de collector en `submission/` y `video/`) |
 | "Pagar desde este cel" (push CoDi, cooldown 600 s, 3/10 min), "¿Quién falta?" y recordatorio por WhatsApp (solo nombres abreviados) | pytest (`test_core_push.py`) + Playwright móvil/escritorio |
 | Bounty WordPress: plugin v0.3.0 + **tienda pública en WordPress Playground** (blueprint, $0, sin servidor), referencia con clave por sitio | `php tests/run.php` 54/54, e2e Docker 18/18, blueprint probado en Chrome contra el API real (401 con token falso) |
 | `/orders` endurecido para tiendas `demo-*` (tope $1, 30/10 min por tienda, 10 por IP, sin listado) | pytest |
@@ -26,7 +26,7 @@
 ## 🟡 Hecho pero sin verificar contra el mundo real
 - **Verificado contra Pey real (7 dic):** API key, QR de $0.01 pagado desde app bancaria, webhook firmado recibido y verificado en AWS, `GET /transaction` = PAID. Cada pago se amarra a su QR por `payableId` (Pey no devuelve nuestra `externalMetadata`).
 - **Push CoDi ("Pagar desde este cel") no probado con Pey real.** No sabemos qué `payableType` trae una transacción de push ni si llega a todos los bancos. El QR sigue visible como alternativa.
-- **Tienda WordPress Playground** (https://d2zs3p9aqz129r.cloudfront.net/tienda.html): verificado el 7 dic que la compra crea el cobro real (POST /orders 201) y muestra el QR CoDi de $0.10. Falta pagarlo desde la app bancaria y ver "¡Pago recibido!"; Safari sin probar.
+- **Tienda WordPress Playground** (https://d2zs3p9aqz129r.cloudfront.net/tienda.html): ✅ **verificado de punta a punta el 7 dic**: pedido #15 de $0.10 pagado desde la app bancaria de Saul, webhook `order_paid` en AWS y la tienda pasó sola a "Pedido recibido". Safari sin probar.
 - **Shopify:** sin tienda real todavía (ver pasos abajo); `<s-qr-code>` con un `qrString` CoDi largo y el nombre del método manual sin verificar.
 - Tanda completa con 3 celulares reales: pendiente (jueves).
 
@@ -37,11 +37,11 @@
 - URLs exactas: `code/backend/infra/cdk.out/outputs.json` (no se sube a git).
 
 ## 🧑‍💻 PENDIENTES DE SAUL (en orden)
-1. **Leer la respuesta de legal@pey.mx** cuando llegue (al 7 dic, sin respuesta). Si confirman, cita la respuesta en la entrega; si piden ajustes, avísame.
+1. ✅ ~~**Leer la respuesta de legal@pey.mx** cuando llegue (al 7 dic, sin respuesta). Si confirman, cita la respuesta en la entrega; si piden ajustes, avísame.~~ (hecho 7 dic)
 2. **Portal del hackatón:** el portal no tiene campo de comentarios; la mención de bounties va en "Instrucciones para probarlo" al enviar. Texto listo en `submission/portal-envio.md`.
 3. ~~Integrantes~~ hecho: equipo de 1 (Saul Sharif Wade Silva) en entrega, deck y motion. Solo confirma "mayor de 18" en `submission/integrantes.md`.
 4. **Shopify (si quieres ese bounty, ~1 h):** crear cuenta de Shopify Partners/Dev Dashboard y una tienda de desarrollo en MXN → seguir `code/bounty-shopify/README.md` (pasos 2–10). Cuando tengas la tienda, me dices el subdominio y yo despliego con `-c shopify=true`.
-5. **Tienda WordPress:** pagar desde tu app bancaria un QR de $0.10 de https://d2zs3p9aqz129r.cloudfront.net/tienda.html (Café de olla) y confirmar que cambia a "¡Pago recibido!".
+5. ✅ ~~**Tienda WordPress:** pagar desde tu app bancaria un QR de $0.10 de https://d2zs3p9aqz129r.cloudfront.net/tienda.html (Café de olla) y confirmar que cambia a "¡Pago recibido!".~~ (hecho 7 dic)
 6. **Jueves 10 en la noche:** tanda real con 3 celulares (QR y "Pagar desde este cel") y grabación. Antes súbele el tope: `make deploy MAX_AMOUNT=50` (o el monto de la cuota de prueba).
 7. **Viernes:** voz en off (`video/guion-voz.md`), llenar los `[CONFIRMAR…]` de `submission/` (liga, tiempo, banco del push, URL del video) y correr `python3 submission/count_words.py`.
 8. **Enviar el viernes** (cierre: sáb 12 dic 23:59 CDMX).

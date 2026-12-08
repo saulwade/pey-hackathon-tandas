@@ -93,7 +93,7 @@ Infraestructura (opcional, sin desplegar): `cd code/backend/infra && cdk synth` 
 - **Activación de CLABEs**: registrar una CLABE en Pey puede tardar hasta 5 días hábiles; una tanda nueva solo cobra cuando las CLABEs de quienes reciben están activas.
 - **Push CoDi**: algunos bancos no muestran la notificación; el QR siempre funciona como alternativa.
 - **Autenticación sencilla**: cada integrante entra con una liga con token firmado (HMAC); quien organiza puede reenviar el acceso. En producción haría falta OTP.
-- **Cumplimiento**: Tanda Clara solo hace dispersión directa (nunca concentra ni custodia pagos de terceros); enviamos la consulta formal a Pey sobre registrar CLABEs de integrantes bajo una misma API key.
+- **Cumplimiento**: Tanda Clara solo hace dispersión directa (nunca concentra ni custodia pagos de terceros); el equipo legal de Pey confirmó por escrito (7 dic 2026) que el esquema es válido y no constituye captación ni financiamiento colectivo.
 
 ## 9. Contacto
 

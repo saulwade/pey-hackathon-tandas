@@ -21,3 +21,14 @@ Gracias por su tiempo. Quedo atento.
 Saul Wade
 Representante del proyecto "Tanda Clara"
 Demo: https://d2zs3p9aqz129r.cloudfront.net
+
+
+---
+
+## Respuesta de Pey (7 dic 2026, 18:07, Ramón Orraca, de legal de Pey)
+
+Resumen fiel (el correo original queda en el Gmail de Saul):
+
+1. **Sí, el esquema es válido.** La dispersión directa, donde el dinero liquida en la cuenta de quien recibe la ronda con su propio `bankAccountId`, cumple con la integración permitida.
+2. Al no concentrar fondos, no intermediar recursos ni cobrar intereses o comisiones, **no cae en captación de dinero ni en financiamiento colectivo**.
+3. Quitar la concentración de fondos fue el ajuste correcto; **no hacen falta más ajustes** con la arquitectura actual.
