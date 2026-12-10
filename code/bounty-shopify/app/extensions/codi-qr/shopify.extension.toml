@@ -5,6 +5,7 @@ api_version = "2026-10"
 [[extensions]]
 name = "Pago CoDi (QR)"
 handle = "codi-qr"
+uid = "82b59ad8-db51-49b1-1b12-141eadc08434ac8776ec"
 type = "ui_extension"
 
   [extensions.capabilities]
