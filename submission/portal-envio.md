@@ -1,7 +1,7 @@
 # Formulario "Enviar proyecto" de pey.build/portal (texto listo para pegar)
 
 El portal (Proyectos → Tanda Clara → **Enviar**) solo tiene 3 campos; no existe un campo de "comentarios".
-Por eso la mención de los bounties va en **Instrucciones para probarlo**, como pidió Ramón (Pey) en Discord.
+La mención de los bounties va en la **descripción del proyecto** (Ramón, Pey, 9 dic: "en la descripción poner que es para el bounty"; ya está en `descripcion.md`, sección Bounties) y se repite en **Instrucciones para probarlo**.
 Se puede reenviar mientras el hackatón siga abierto.
 
 **product:** https://d2zs3p9aqz129r.cloudfront.net
@@ -17,5 +17,5 @@ Código: https://github.com/saulwade/pey-hackathon-tandas
 
 BOUNTIES: participamos también en los bounties de WordPress/WooCommerce y de Shopify (entregables distintos, misma API de cobro CoDi con CDK + Lambda Python + API Gateway + DynamoDB).
 - WordPress/WooCommerce: plugin en code/bounty-woocommerce/ · tienda pública de prueba (WordPress Playground, tarda ~20 s): https://d2zs3p9aqz129r.cloudfront.net/tienda.html
-- Shopify: app en code/bounty-shopify/ (README con pasos).
+- Shopify: app en code/bounty-shopify/ (README con pasos) · tienda de desarrollo: https://tanda-clara-codi.myshopify.com (contraseña: [CONFIRMAR: contraseña de la tienda]).
 ```

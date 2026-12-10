@@ -35,7 +35,7 @@ Desplegado en AWS con CDK: Lambda en Python, API Gateway, DynamoDB, CloudFront y
 
 ## Bounties
 
-El mismo backend de órdenes cobra con CoDi en tiendas: un plugin de WooCommerce para WordPress y una app de Shopify que muestra el QR en la página de gracias y marca el pedido como pagado.
+**Este proyecto también participa en los bounties de WordPress/WooCommerce y de Shopify.** El mismo backend de órdenes cobra con CoDi en tiendas: un plugin de WooCommerce y una app de Shopify que muestra el QR en la página de gracias y marca el pedido como pagado.
 
 ## Por qué importa
 
