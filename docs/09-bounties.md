@@ -13,6 +13,10 @@
 - Validación: Pey puede pedir código, repos y demos adicionales; decisión definitiva. Renuncia posible sin penalidad antes de firmar.
 - Pago: 30 días tras firmar la cesión y entregar código, docs, activos e instrucciones (y transferir el repo si aplica).
 
+## Respuesta de Pey sobre inscripción (Ramón Orraca, 9 dic 2026)
+1. "Solo deben entregar el proyecto y en la **descripción** poner que es para el bounty." No hay inscripción aparte en el portal.
+2. Lo demás está en las reglas (hackatonmexico.com/reglas). No hay criterios extra publicados.
+
 ## Lo NO especificado
 Qué debe hacer exactamente el proyecto de cada bounty, entregables y criterios ("los estándares"). Tampoco se dice si un mismo proyecto puede ganar premio general + bounty. **Pregunta al organizador.**
 
