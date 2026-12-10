@@ -27,7 +27,7 @@
 - **Verificado contra Pey real (7 dic):** API key, QR de $0.01 pagado desde app bancaria, webhook firmado recibido y verificado en AWS, `GET /transaction` = PAID. Cada pago se amarra a su QR por `payableId` (Pey no devuelve nuestra `externalMetadata`).
 - **Push CoDi ("Pagar desde este cel") no probado con Pey real.** No sabemos qué `payableType` trae una transacción de push ni si llega a todos los bancos. El QR sigue visible como alternativa.
 - **Tienda WordPress Playground** (https://d2zs3p9aqz129r.cloudfront.net/tienda.html): ✅ **verificado de punta a punta el 7 dic**: pedido #15 de $0.10 pagado desde la app bancaria de Saul, webhook `order_paid` en AWS y la tienda pasó sola a "Pedido recibido". Safari sin probar.
-- **Shopify (9 dic):** tienda `tanda-clara-codi.myshopify.com` (MXN), método manual CoDi, app "CoDi con Pey" desplegada (versión `codi-pey-tanda-clara-2`) e instalada, secretos en `ShopifySecrets`, bloque "Pago CoDi (QR)" en Gracias y Estado del pedido, producto "Café de olla (virtual)" de $0.10. Endpoints responden (webhook sin firma → 401). **Falta:** un pedido real pagado (Saul: tienda con contraseña de desarrollo, ver Online Store > Preferences).
+- **Shopify (9 dic):** tienda `tanda-clara-codi.myshopify.com` (MXN), método manual CoDi, app "CoDi con Pey" desplegada (versión `codi-pey-tanda-clara-2`) e instalada, secretos en `ShopifySecrets`, bloque "Pago CoDi (QR)" en Gracias y Estado del pedido, producto "Café de olla (virtual)" de $0.10. Endpoints responden (webhook sin firma → 401). ✅ **Pedido #1001 de $0.10 pagado con CoDi real y marcado PAID en Shopify (9 dic, 22:44).** Pendiente: el bloque del checkout no muestra el QR (Shopify manda un session token que el backend ve como vencido; ya se registra el desfase en el log `shopify_auth_denied`). Mientras, la página hospedada `/shopify/pay` sí muestra el QR.
 - Tanda completa con 3 celulares reales: pendiente (jueves).
 
 ## 🚀 Desplegado
@@ -40,7 +40,7 @@
 1. ✅ ~~**Leer la respuesta de legal@pey.mx** cuando llegue (al 7 dic, sin respuesta). Si confirman, cita la respuesta en la entrega; si piden ajustes, avísame.~~ (hecho 7 dic)
 2. **Portal del hackatón:** el portal no tiene campo de comentarios; la mención de bounties va en "Instrucciones para probarlo" al enviar. Texto listo en `submission/portal-envio.md`.
 3. ~~Integrantes~~ hecho: equipo de 1 (Saul Sharif Wade Silva) en entrega, deck y motion. Solo confirma "mayor de 18" en `submission/integrantes.md`.
-4. **Shopify:** todo configurado el 9 dic. Solo falta: entrar a la tienda (contraseña en Online Store > Preferences), comprar "Café de olla (virtual)" con el método CoDi, pagar el QR de $0.10 en la página de Gracias y confirmar que el pedido pasa a Pagado.
+4. ✅ ~~**Shopify:** pago real~~ (hecho 9 dic). Queda arreglar que el bloque muestre el QR (token "expired").
 5. ✅ ~~**Tienda WordPress:** pagar desde tu app bancaria un QR de $0.10 de https://d2zs3p9aqz129r.cloudfront.net/tienda.html (Café de olla) y confirmar que cambia a "¡Pago recibido!".~~ (hecho 7 dic)
 6. **Jueves 10 en la noche:** tanda real con 3 celulares (QR y "Pagar desde este cel") y grabación. Antes súbele el tope: `make deploy MAX_AMOUNT=50` (o el monto de la cuota de prueba).
 7. **Viernes:** voz en off (`video/guion-voz.md`), llenar los `[CONFIRMAR…]` de `submission/` (liga, tiempo, banco del push, URL del video) y correr `python3 submission/count_words.py`.

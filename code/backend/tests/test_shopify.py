@@ -288,6 +288,28 @@ def test_extension_ve_qr_con_session_token_y_numero_de_confirmacion(shopify, fak
     assert call(pay_req(conf=None, t="0" * 32))[0] == 401
 
 
+def test_rechazos_dejan_motivo_en_log_sin_secretos(shopify, fake, capsys):
+    call(hook_event(rest_payload()))
+    capsys.readouterr()
+    assert call(pay_req(token=session_now(shopify), conf="NOPE"))[0] == 401
+    out = capsys.readouterr().out
+    assert "confirmation_mismatch" in out and "shopify_request_denied" in out and "NOPE" not in out
+    assert call(pay_req(token=sec.sign_session_token(CSECRET, {"dest": SHOP, "aud": "otra", "exp": time.time() + 60})))[0] == 401
+    out = capsys.readouterr().out
+    assert "shopify_auth_denied" in out and CSECRET not in out
+
+
+def test_token_vencido_registra_desfase_y_consulta_no_pide_customer(shopify, fake, capsys):
+    from shopify_core import admin as A
+    assert "customer" not in A.Q_ORDER  # requiere read_customers: la app no lo pide
+    call(hook_event(rest_payload()))
+    capsys.readouterr()
+    old = sec.sign_session_token(CSECRET, {"dest": SHOP, "aud": CID, "exp": time.time() - 120, "iat": time.time() - 180})
+    assert call(pay_req(token=old))[0] == 401
+    out = capsys.readouterr().out
+    assert '"reason": "expired"' in out and '"since_exp": 1' in out and CSECRET not in out
+
+
 def test_webhook_tardio_extension_consulta_admin_api(shopify, fake):
     shopify.fs.add()
     code, body, _ = call(pay_req(token=session_now(shopify)))  # aún no llegó orders/create

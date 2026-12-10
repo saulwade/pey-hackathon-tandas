@@ -78,6 +78,16 @@ def _dest_host(dest) -> str:
     return s.split("/", 1)[0]
 
 
+def token_time_skew(token: str, now: Optional[float] = None) -> dict:
+    """Solo para diagnóstico: segundos entre ahora y exp/nbf/iat del token (sin verificar firma, sin secretos)."""
+    try:
+        claims = json.loads(_b64url_decode(str(token).split(".")[1]))
+        now = time.time() if now is None else now
+        return {k: int(now - float(claims[k])) for k in ("exp", "nbf", "iat") if k in claims}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def verify_session_token(token: str, *, secret: str, client_id: str, shop: str, now: Optional[float] = None) -> dict:
     """Verifica firma HS256, alg, exp/nbf (con margen de reloj), aud == client id y dest == tienda configurada.
     Devuelve los claims. Lanza ShopifyAuthError ante cualquier falla."""

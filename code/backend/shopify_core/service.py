@@ -31,7 +31,7 @@ from orders_core.service import OrderError, OrdersService, parse_amount_cents
 from tanda_core.logs import log
 
 from .admin import ShopifyAdmin, ShopifyAdminError
-from .security import ShopifyAuthError, check_pay_token, pay_token, verify_session_token
+from .security import ShopifyAuthError, check_pay_token, pay_token, token_time_skew, verify_session_token
 
 MAX_MARK_ATTEMPTS = 8
 SYNC_STALE_SECONDS = 60
@@ -258,7 +258,9 @@ class ShopifyService:
         try:
             verify_session_token(session_token, secret=self.cfg.client_secret, client_id=self.cfg.client_id,
                                  shop=self.cfg.shop, now=self.clock())
-        except ShopifyAuthError:
+        except ShopifyAuthError as exc:
+            skew = token_time_skew(session_token, self.clock()) if str(exc) == "expired" else {}
+            log("shopify_auth_denied", "warning", reason=str(exc), **{f"since_{k}": v for k, v in skew.items()})
             raise ShopifyError("unauthorized") from None
         if not isinstance(confirmation, str) or not confirmation or len(confirmation) > 64:
             raise ShopifyError("unauthorized")
@@ -268,6 +270,8 @@ class ShopifyService:
         if rec.get("status") == "ignored":
             return oid, rec  # no es CoDi: no hay nada que revelar
         if not rec.get("confirmation_hash") or not hmac.compare_digest(rec["confirmation_hash"], _h(confirmation)):
+            log("shopify_auth_denied", "warning", reason="confirmation_mismatch",
+                hasHash=bool(rec.get("confirmation_hash")), confLen=len(confirmation))
             raise ShopifyError("unauthorized")
         return oid, rec
 

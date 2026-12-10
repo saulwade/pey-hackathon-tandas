@@ -145,6 +145,7 @@ def lambda_handler(event, context=None):
             return _reconcile(event, svc)
         return _resp(404, {"error": "not_found"})
     except ShopifyError as exc:
+        log("shopify_request_denied", "warning", path=path, error=exc.code)
         return _resp(_HTTP.get(exc.code, 400), {"error": exc.code}, cors=path == "/shopify/payment")
     except Exception as exc:  # noqa: BLE001
         log("shopify_unhandled_error", "error", errorType=type(exc).__name__)

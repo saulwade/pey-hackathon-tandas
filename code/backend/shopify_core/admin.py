@@ -9,7 +9,7 @@
 - orderMarkAsPaid(input: {id}) -> {order {...}, userErrors {field message}}; scope write_orders y permiso
   mark_orders_as_paid. Crea una venta por el saldo pendiente completo.
 - Campos de Order usados: name, confirmationNumber, paymentGatewayNames, currencyCode, presentmentCurrencyCode,
-  totalOutstandingSet, currentTotalPriceSet, canMarkAsPaid, cancelledAt, displayFinancialStatus, test, customer.
+  totalOutstandingSet, currentTotalPriceSet, canMarkAsPaid, cancelledAt, displayFinancialStatus, test. (Sin `customer`: requiere read_customers, que la app no pide.)
 
 El token de acceso solo vive en memoria del contenedor Lambda: nunca se guarda, nunca se loguea.
 """
@@ -32,7 +32,6 @@ ORDER_FIELDS = """
   canMarkAsPaid cancelledAt displayFinancialStatus test
   totalOutstandingSet { shopMoney { amount currencyCode } }
   currentTotalPriceSet { shopMoney { amount currencyCode } presentmentMoney { amount currencyCode } }
-  customer { id }
 """
 Q_ORDER = "query CodiOrder($id: ID!) { order(id: $id) { %s } }" % ORDER_FIELDS
 M_MARK_PAID = ("mutation CodiMarkPaid($input: OrderMarkAsPaidInput!) { orderMarkAsPaid(input: $input) { "
