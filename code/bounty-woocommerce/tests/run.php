@@ -18,6 +18,16 @@ function check( $cond, $name ) {
 
 $L = 'Pey_CoDi_Logic';
 
+// Pago sobre pedido cancelado (también a tiempo: WooCommerce cancela pendientes a los 60 min) -> revisión.
+check( true === $L::payment_needs_review( 'paid', 'cancelled' ), 'pago a tiempo sobre cancelado -> revisión' );
+check( true === $L::payment_needs_review( 'paid_late', 'refunded' ), 'pago tardío sobre reembolsado -> revisión' );
+check( false === $L::payment_needs_review( 'paid', 'pending' ), 'pago normal no va a revisión' );
+check( false === $L::payment_needs_review( 'expired', 'cancelled' ), 'sin pago no hay revisión' );
+// Candado abandonado.
+check( false === $L::lock_is_stale( 1000, 1060 ), 'candado reciente sigue vigente' );
+check( true === $L::lock_is_stale( 1000, 1200 ), 'candado viejo se recupera' );
+check( true === $L::lock_is_stale( false, 1200 ), 'candado ilegible se recupera' );
+
 // to_cents.
 check( 12345 === $L::to_cents( '123.45' ), 'texto con 2 decimales' );
 check( 1050 === $L::to_cents( '10.5' ), 'texto con 1 decimal' );

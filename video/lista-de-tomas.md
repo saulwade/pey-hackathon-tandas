@@ -27,7 +27,7 @@ Objetivo: el material real de **0:26–2:14** y **2:36–2:56** del guion (`guio
 | T6 | 1:56–2:14 | App del banco de Saul: llegaron los pagos (saldo tapado) → "Recibí" → se abre la ronda 2 → "¿Quién falta?" abre WhatsApp con el mensaje | Cel 1 | 40 s | Saul |
 | T7a | 2:36–2:46 | WooCommerce: pagar un pedido → página de pago con QR CoDi → pedido "pagado" (pantalla de pedido recibido o admin) | Laptop | 30 s | Saul |
 | T7b | 2:46–2:56 | Shopify: página de gracias con QR CoDi → pagar → pedido marcado como pagado en el admin | Laptop + celular | 30 s | Saul |
-| T8 | Respaldo | Terminal con `pytest -q` (547 passed) y `cdk synth` para un inserto de 3 s en 2:14–2:26 | Laptop | 15 s | Saul |
+| T8 | Respaldo | Terminal con `pytest -q` (620 passed) y `cdk synth` para un inserto de 3 s en 2:14–2:26 | Laptop | 15 s | Saul |
 | T9 | Respaldo | Logs del webhook en AWS o panel de Pey con el webhook entregado (200), **solo si no muestra llaves ni secretos** | Laptop | 10 s | Saul |
 
 Para T3/T4 graba **las 3 tomas completas** y elige la mejor. Si el webhook tarda, no lo cortes en grabación; acelera en edición y pon "acelerado" en pantalla.

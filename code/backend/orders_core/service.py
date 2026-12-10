@@ -58,8 +58,8 @@ def store_token(app_secret: str, store_id: str) -> str:
 
 def check_store(app_secret: str, store_id: str, token: str) -> None:
     if not app_secret_ok(app_secret) or not _STORE_RE.match(store_id or "") or not isinstance(token, str) or not token \
-            or not hmac.compare_digest(token, store_token(app_secret, store_id)):
-        raise OrderError("unauthorized")
+            or not hmac.compare_digest(token.encode("utf-8", "replace"), store_token(app_secret, store_id).encode()):
+        raise OrderError("unauthorized")  # bytes: un token no ASCII daba TypeError (500) en compare_digest(str)
 
 
 # ----------------------------------------------------------------- validación
@@ -71,8 +71,8 @@ def parse_amount_cents(value, max_cents: int) -> int:
         d = Decimal(str(value).strip())
     except InvalidOperation:
         raise OrderError("bad_amount") from None
-    if not d.is_finite() or d.as_tuple().exponent < -2:
-        raise OrderError("bad_amount")
+    if not d.is_finite() or d.as_tuple().exponent < -2 or d.adjusted() > 15:
+        raise OrderError("bad_amount")  # adjusted(): "1E+999999999" desbordaba Decimal (500) antes de comparar el tope
     cents = int(d * 100)
     if cents <= 0 or cents > max_cents:
         raise OrderError("bad_amount")
@@ -98,7 +98,9 @@ def parse_ts(value, *, end: bool = False) -> Optional[int]:
     if value in (None, ""):
         return None
     s = str(value).strip()
-    if s.isdigit():
+    if s.isascii() and s.isdigit():
+        if len(s) > 12:  # int() de >4300 dígitos lanza ValueError (500); epoch razonable cabe en 12
+            raise OrderError("bad_date")
         return int(s)
     try:
         if len(s) == 10:

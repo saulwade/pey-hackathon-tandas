@@ -84,6 +84,9 @@
     play: 'M7 5l12 7-12 7z',
     phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',
     chat: 'M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z',
+    lock: 'M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11M12 15v2',
+    eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+    gift: 'M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7c-1.5-3-5-3.5-5-1.2C7 7 9.5 7 12 7zM12 7c1.5-3 5-3.5 5-1.2C17 7 14.5 7 12 7z',
   };
   function icon(name, cls) {
     return s('svg', { viewBox: '0 0 24 24', class: cls || null, 'aria-hidden': 'true', focusable: 'false' },
@@ -261,7 +264,7 @@
     tanda_not_found: 'No encontramos esa tanda. Revisa el link o el código.',
     round_not_found: 'Esa ronda no existe en esta tanda.',
     contribution_not_found: 'En esta ronda no tienes cuota que pagar (a quien recibe no le toca pagar).',
-    bad_name: 'Escribe un nombre de 2 a 60 caracteres, sin < ni >.',
+    bad_name: 'Escribe un nombre de 2 a 60 caracteres, sin < ni > y sin teléfonos ni números de cuenta.',
     bad_amount: 'La cuota debe ser de $0.01 a $50,000 (máximo 2 decimales).',
     bad_frequency: 'Elige si la tanda es semanal, quincenal o mensual.',
     bad_mode: 'Elige cómo se cobra la tanda.',
@@ -472,6 +475,63 @@
     if (!w) copyText(text, 'Mensaje copiado. Pégalo en tu grupo de WhatsApp.');
   }
 
+  // Cuenta regresiva amable a la fecha límite de la ronda (por día calendario, hora local).
+  function dueInfo(round) {
+    const due = parseDay(round && round.dueDate);
+    if (!due) return null;
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const days = Math.round((due - today) / 86400000);
+    if (days > 1) return { cls: days <= 2 ? 'soon' : 'ok', text: `Faltan ${days} días`, days };
+    if (days === 1) return { cls: 'soon', text: 'Vence mañana', days };
+    if (days === 0) return { cls: 'soon', text: 'Vence hoy', days };
+    return { cls: 'late', text: days === -1 ? 'Venció ayer' : `Venció hace ${-days} días`, days };
+  }
+  function dueBadge(round) {
+    const d = dueInfo(round);
+    if (!d) return null;
+    return h('span', { class: `due due--${d.cls}` }, icon('clock'), d.text);
+  }
+
+  // Pasos del flujo para quien organiza: 1 Crea · 2 Únete · 3 Invita y arranca.
+  function flowSteps(active) {
+    const steps = ['Crea la tanda', 'Únete tú', 'Invita y arranca'];
+    return h('ol', { class: 'flow', 'aria-label': `Paso ${active} de ${steps.length}` },
+      steps.map((txt, i) => {
+        const n = i + 1;
+        const st = n < active ? 'done' : n === active ? 'now' : 'next';
+        return h('li', { class: `flow__step flow__step--${st}`, 'aria-current': st === 'now' ? 'step' : null },
+          h('span', { class: 'flow__n', 'aria-hidden': 'true' }, st === 'done' ? icon('check') : String(n)),
+          h('span', { class: 'flow__t', text: txt }),
+          st === 'done' ? h('span', { class: 'sr-only', text: ' (listo)' }) : null);
+      }));
+  }
+
+  // "¿Por qué es seguro?": la promesa central, en lenguaje simple.
+  function safetyCard(compact) {
+    const items = [
+      ['lock', 'Nadie guarda el dinero', 'Cada pago CoDi va de tu banco directo a la CLABE de quien recibe. Sin intermediarios.'],
+      ['check', 'Todo queda a la vista', 'El libro se pone verde con la clave de rastreo de cada pago. Sin capturas de pantalla.'],
+      ['eye', 'Tus datos, protegidos', 'En el libro solo se ve tu nombre abreviado. Nunca tu celular ni tu CLABE.'],
+    ];
+    const list = h('ul', { class: 'safe' }, items.map(([ic, b, t]) =>
+      h('li', null, h('span', { class: 'safe__ic', 'aria-hidden': 'true' }, icon(ic)), h('div', null, h('b', { text: b }), h('span', { text: t })))));
+    if (compact) {
+      return h('details', { class: 'card safe-card' },
+        h('summary', null, h('span', { class: 'safe__ic', 'aria-hidden': 'true' }, icon('lock')), h('b', { text: '¿Por qué es seguro?' })), list);
+    }
+    return h('div', { class: 'card safe-card' }, h('div', { class: 'card__head' }, h('h2', { text: '¿Por qué es seguro?' })), list);
+  }
+
+  // Invitación para el grupo de WhatsApp: datos de la tanda + link. Sin teléfonos.
+  function inviteMessage(tid, t) {
+    const pot = (Number(t.contributionMxn) || 0) * Math.max(0, (Number(t.maxMembers) || 0) - 1);
+    return `¡Únete a mi tanda "${t.name || ''}"! 🙌\n` +
+      `Cuota: ${money(t.contributionMxn)} ${FREQ_UNIT[t.frequency] || ''} · ${t.maxMembers} personas.\n` +
+      `En tu turno recibes ${money(pot)} directo en tu cuenta por CoDi; nadie guarda el dinero.\n` +
+      `Aparta tu lugar aquí: ${shareLink(tid)}`;
+  }
+
   // ======================================================================= Piezas reutilizables
   function skeletonLedger() {
     return h('div', { class: 'view', 'aria-busy': 'true', 'aria-label': 'Cargando la tanda' },
@@ -583,7 +643,7 @@
       h('div', { class: 'hero' },
         h('span', { class: 'eyebrow', text: 'Tandas con CoDi' }),
         h('h1', null, 'La tanda de siempre, ', h('em', { text: 'sin que nadie guarde el dinero.' })),
-        h('p', { class: 'hero__lead', text: 'Cada cuota se paga con un QR CoDi que llega directo a la cuenta de quien le toca. Todos ven quién ya pagó.' }),
+        h('p', { class: 'hero__lead', text: 'Cada cuota se paga con CoDi desde tu app del banco y llega directo a la cuenta de quien le toca. Todos ven quién ya pagó.' }),
         h('div', { class: 'hero__ctas' },
           h('a', { class: 'btn btn--primary btn--lg btn--block', href: '#/crear' }, icon('plus'), 'Crear una tanda'),
           h('a', { class: 'btn btn--lg btn--block', href: '#/abrir' }, icon('door'), 'Abrir mi tanda'))),
@@ -596,6 +656,7 @@
               h('div', null, h('b', { text: 'Cada quien paga con su app bancaria' }), h('span', { text: 'Escanea el QR CoDi: el dinero va de tu banco al de quien recibe.' }))),
             h('li', { class: 'step' }, h('span', { class: 'step__n', text: '3', 'aria-hidden': 'true' }),
               h('div', null, h('b', { text: 'El libro se pone verde solito' }), h('span', { text: 'Con clave de rastreo de cada pago. Sin capturas de pantalla.' }))))),
+        safetyCard(false),
         listItems.length ? h('div', { class: 'card' }, h('div', { class: 'card__head' }, h('h2', { text: 'Mis tandas' })), h('ul', { class: 'mylist' }, listItems)) : null));
     return { el, title: 'Tanda Clara' };
   }
@@ -699,8 +760,9 @@
     }
     update();
     const el = h('section', { class: 'view' }, backLink('#/', 'Inicio'),
-      h('div', { class: 'stack' }, h('span', { class: 'eyebrow', text: 'Paso 1 de 2' }), h('h1', { text: 'Crea tu tanda' }),
-        h('p', { class: 'muted', text: 'Luego te unes como organizador(a) y compartes el link con tu grupo.' })), form);
+      flowSteps(1),
+      h('div', { class: 'stack' }, h('h1', { text: 'Crea tu tanda' }),
+        h('p', { class: 'muted', text: 'Solo 4 datos. Luego te unes tú y compartes el link con tu grupo por WhatsApp.' })), form);
     return { el, title: 'Crear tanda · Tanda Clara' };
   }
 
@@ -812,8 +874,9 @@
 
       wrap.replaceChildren(
         backLink(`#/t/${encodeURIComponent(tid)}`, 'Ver la tanda'),
+        asOrg ? flowSteps(2) : h('span', { hidden: true }),
         h('div', { class: 'stack' },
-          h('span', { class: 'eyebrow', text: asOrg ? 'Paso 2 de 2' : 'Te invitaron' }),
+          asOrg ? null : h('span', { class: 'eyebrow', text: 'Te invitaron' }),
           h('h1', { text: asOrg ? 'Ahora únete tú primero' : `Únete a "${t.name}"` }),
           h('p', { class: 'muted', text: asOrg ? 'Quien crea la tanda organiza y ocupa el lugar #1: recibe en la primera ronda.' : 'Revisa los datos de la tanda antes de unirte.' })),
         h('div', { class: 'card card--tint' },
@@ -822,8 +885,12 @@
             h('span', null, h('b', { text: freqLabel(t.frequency) })),
             h('span', null, h('b', { text: `${taken.size}/${t.maxMembers}` }), ' lugares'),
             h('span', null, 'Tu lugar: ', h('b', { text: `#${nextSlot}` }))),
-          h('p', { class: 'small muted', style: { 'margin-top': '8px' }, text: `Pagarás ${money(t.contributionMxn)} ${FREQ_UNIT[t.frequency] || ''} y en tu ronda recibirás ${money(t.contributionMxn * (t.maxMembers - 1))}.` })),
-        form);
+          h('div', { class: 'deal' },
+            h('div', null, h('span', { text: 'Pagas' }), h('b', { class: 'money', text: money(t.contributionMxn) }), h('small', { text: FREQ_UNIT[t.frequency] || '' })),
+            h('span', { class: 'deal__arrow', 'aria-hidden': 'true', text: '→' }),
+            h('div', null, h('span', { text: 'Recibes en tu turno' }), h('b', { class: 'money', text: money(t.contributionMxn * (t.maxMembers - 1)) }), h('small', { text: 'directo en tu CLABE' })))),
+        form,
+        safetyCard(true));
       nameIn.focus();
     }
 
@@ -893,7 +960,14 @@
       prevRoundStatus = rs;
       if (msgs.length) {
         announce(msgs.join(' '));
-        if (msgs.some((m) => m.includes('fondeada'))) confetti();
+        // Aviso visible (aria-hidden: ya se anunció arriba) para que todos los celulares vean el pago llegar.
+        const box = $('#toasts');
+        msgs.slice(-2).forEach((m) => {
+          const tt = h('div', { class: 'toast toast--ok' }, icon(m.includes('fondeada') ? 'gift' : 'check'), h('span', { text: m }));
+          box.appendChild(tt);
+          setTimeout(() => tt.remove(), 4800);
+        });
+        if (msgs.some((m) => m.includes('fondeada') || m.startsWith('Tu pago'))) confetti();
       }
       return { flash };
     }
@@ -918,16 +992,19 @@
 
       const main = [head];
       const side = [];
+      if (me && me.isOrganizer && t.status === 'open') main.unshift(flowSteps(3));
       if (me) side.push(meCard(me, t));
 
       if (t.status === 'open') main.push(openPanel(t, me));
       if (cur && t.status === 'active') main.push(roundCard(cur, t, me, changes.flash));
+      if (t.status === 'active' || t.status === 'completed') main.push(turnsCard(rounds, t, me));
       if (t.status === 'completed') main.push(h('div', { class: 'card' }, notice('ok', '¡Tanda completa!', 'Todas las rondas se entregaron. Gracias por cumplir.')));
 
       const hist = rounds.filter((r) => r.status === 'closed' || (r.status === 'disputed' && r !== cur));
       if (hist.length) main.push(historyCard(hist, t, me));
       if (t.status !== 'open') side.push(membersCard(data, me, t));
       side.push(activityCard());
+      side.push(safetyCard(true));
 
       const mainCol = h('div', { class: 'ledger__main' }, main);
       const sideCol = h('div', { class: 'ledger__side' }, action, side);
@@ -958,7 +1035,7 @@
       return h('div', { class: 'who' }, h('span', { class: 'who__label', text: `Ronda ${cur.round} · recibe` }),
         h('span', { class: 'who__name', text: `#${cur.recipient.slot} ${cur.recipient.name}` }),
         h('span', { class: 'who__sub', text: `${money(potOf(cur, t))} · vence ${fmtDay(cur.dueDate)}` }),
-        h('span', null, chip(roundState(cur))));
+        h('span', { class: 'row', style: { gap: '6px' } }, chip(roundState(cur)), cur.status === 'collecting' ? dueBadge(cur) : null));
     }
 
     function meCard(me, t) {
@@ -1004,7 +1081,13 @@
         h('div', { class: 'card__head' }, h('h2', { text: 'Integrantes' }), h('span', { class: 'chip chip--open', text: `${members.length}/${t.maxMembers}` })),
         h('div', { class: 'slots' }, slots),
       ];
-      if (!full) blocks.push(h('div', { class: 'field', style: { 'margin-top': '16px' } }, h('label', { for: 'share-link', text: 'Invita con este link' }), h('div', { class: 'share' }, linkIn, shareBtn)));
+      if (!full) {
+        blocks.push(h('div', { class: 'stack', style: { 'margin-top': '18px' } },
+          h('button', { class: 'btn btn--wa btn--lg btn--block', type: 'button', 'data-fk': 'invite-wa', onclick: () => shareToWhatsApp(inviteMessage(tid, t)) }, icon('chat'), 'Invitar por WhatsApp'),
+          h('div', { class: 'field' }, h('label', { for: 'share-link', class: 'small muted', text: 'O copia el link de invitación' }), h('div', { class: 'share' }, linkIn, shareBtn))));
+      } else if (t.status === 'open') {
+        blocks.push(h('div', { style: { 'margin-top': '14px' } }, notice('ok', '¡Ya están completos!', me && me.isOrganizer ? 'Ya puedes iniciar la tanda: se abre la ronda 1.' : 'Quien organiza ya puede iniciar la tanda.')));
+      }
       if (me && me.isOrganizer) {
         const pending = members.filter((m) => m.accountStatus !== 'ACTIVE');
         if (full && pending.length) blocks.push(h('div', { style: { 'margin-top': '14px' } }, notice('warn', 'CLABEs en activación', `Faltan ${pending.length} CLABE(s) por activarse en CoDi (hasta 5 días hábiles). Podrás iniciar cuando estén listas.`)));
@@ -1019,21 +1102,50 @@
       const pct = pot > 0 ? Math.min(100, Math.round((got / pot) * 100)) : 0;
       const fill = h('div', { class: 'bar__fill' });
       requestAnimationFrame(() => { fill.style.width = pct + '%'; });
-      return h('div', { class: 'card' },
-        h('div', { class: 'card__head' }, h('h2', { text: `Ronda ${r.round}: cuotas` }), chip(roundState(r))),
+      const missing = contribs.filter((c) => c.status !== 'paid');
+      let summary;
+      if (!missing.length) summary = h('p', { class: 'roundsum roundsum--ok' }, icon('check'), r.status === 'closed' ? 'Ronda entregada.' : `¡Ya pagaron todos! ${r.recipient.name} recibe ${money(got || pot)}.`);
+      else summary = h('p', { class: 'roundsum' }, h('b', { text: missing.length === 1 ? 'Falta: ' : `Faltan ${missing.length}: ` }), missing.map((c) => c.name).join(', '));
+      return h('div', { class: `card roundcard${r.status === 'funded' ? ' roundcard--funded' : ''}` },
+        h('div', { class: 'card__head' }, h('h2', { text: `Cuotas de la ronda ${r.round}` }), chip(roundState(r))),
         h('div', { class: 'progress' },
           h('div', { class: `bar${r.status === 'funded' ? ' bar--funded' : ''}`, role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct), 'aria-label': `Recaudado ${money(got)} de ${money(pot)}` }, fill),
           h('div', { class: 'progress__nums' },
             h('span', null, h('b', { class: 'money', text: money(got) }), ` de ${money(pot)}`),
-            h('span', { text: `${paidN} de ${contribs.length} cuotas` }))),
+            h('span', { text: `${paidN} de ${contribs.length} pagaron` }))),
+        h('div', { 'aria-live': 'polite' }, summary),
         r.status === 'disputed' ? h('div', { style: { 'margin-top': '12px' } }, notice('warn', 'Ronda en disputa', 'Quien recibe reportó un problema. Platíquenlo en el grupo; los pagos y sus claves de rastreo quedan aquí como evidencia.')) : null,
         h('ul', { class: 'list', style: { 'margin-top': '10px' }, 'aria-label': `Cuotas de la ronda ${r.round}` },
           contribs.map((c) => contribItem(c, r, me, flash.has(`${r.round}:${c.slot}`)))),
         h('p', { class: 'small muted', style: { 'margin-top': '10px' }, text: `#${r.recipient.slot} ${r.recipient.name} recibe esta ronda y no paga cuota.` }),
         r.status === 'collecting' && paidN < contribs.length
-          ? h('button', { class: 'btn btn--sm', type: 'button', 'data-fk': 'who-missing', style: { 'margin-top': '12px' }, onclick: () => shareToWhatsApp(missingMessage(tid, t, r)) },
-            icon('chat'), '¿Quién falta? Avisar por WhatsApp')
+          ? h('button', { class: 'btn btn--wa btn--block', type: 'button', 'data-fk': 'who-missing', style: { 'margin-top': '12px' }, onclick: () => shareToWhatsApp(missingMessage(tid, t, r)) },
+            icon('chat'), '¿Quién falta? Avisar al grupo')
           : null);
+    }
+
+    // Calendario de turnos: quién recibe cada ronda, cuándo, y quién sigue.
+    function turnsCard(rounds, t, me) {
+      const curN = t.currentRound;
+      const items = rounds.map((r) => {
+        let st, label;
+        if (r.status === 'closed') { st = 'done'; label = 'Entregada'; }
+        else if (r.round === curN && t.status === 'active') { st = 'now'; label = r.status === 'funded' ? 'Lista para entregar' : r.status === 'disputed' ? 'En disputa' : 'Ahora'; }
+        else if (r.round === curN + 1) { st = 'next'; label = 'Sigue'; }
+        else { st = 'later'; label = ''; }
+        const mine = me && r.recipient && me.slot === r.recipient.slot;
+        return h('li', { class: `turn turn--${st}${mine ? ' turn--me' : ''}`, 'aria-current': st === 'now' ? 'step' : null },
+          h('span', { class: 'turn__dot', 'aria-hidden': 'true' }, st === 'done' ? icon('check') : String(r.round)),
+          h('div', { class: 'turn__body' },
+            h('b', { text: `${r.recipient ? r.recipient.name : ''}${mine ? ' (tú)' : ''}` }),
+            h('span', { class: 'small muted', text: `Ronda ${r.round} · ${fmtDay(r.dueDate)}` })),
+          label ? h('span', { class: 'turn__tag', text: label }) : h('span'));
+      });
+      const myRound = me && rounds.find((r) => r.recipient && r.recipient.slot === me.slot);
+      return h('div', { class: 'card' },
+        h('div', { class: 'card__head' }, h('h2', { text: 'Turnos' }),
+          myRound && myRound.status !== 'closed' ? h('span', { class: 'chip chip--open', text: `Te toca: ${fmtShort(myRound.dueDate)}` }) : null),
+        h('ol', { class: 'turns', 'aria-label': 'Orden de quién recibe cada ronda' }, items));
     }
 
     function historyCard(hist, t, me) {
@@ -1058,15 +1170,16 @@
         h('ul', { class: 'list' }, members.map((m) => {
           const ts = m.trustScore;
           const rec = (d.rounds || []).find((r) => r.recipient && r.recipient.slot === m.slot);
-          return h('li', { class: `item${me && me.slot === m.slot ? ' item--me' : ''}` },
+          return h('li', { class: `item item--2col${me && me.slot === m.slot ? ' item--me' : ''}` },
             h('span', { class: 'avatar', 'aria-hidden': 'true', text: String(m.slot) }),
             h('div', null, h('div', { class: 'item__name', text: m.name + (me && me.slot === m.slot ? ' (tú)' : '') }),
-              h('div', { class: 'item__sub', text: rec ? `Recibe ronda ${rec.round} · ${fmtShort(rec.dueDate)}` : '' }),
-              me && me.isOrganizer && me.slot !== m.slot
-                ? h('button', { class: 'linkbtn', type: 'button', 'data-fk': `recover-${m.slot}`, 'aria-label': `Reenviar acceso a ${m.name}`, onclick: (e) => recoverAccess(m, e.currentTarget) }, 'Reenviar acceso')
-                : null),
-            ts == null ? h('span', { class: 'chip chip--neutral', text: 'Sin pagos aún' })
-              : h('span', { class: `chip ${ts >= 0.9 ? 'chip--paid' : ts >= 0.6 ? 'chip--pending' : 'chip--late'}`, text: `${Math.round(ts * 100)}% puntual` }));
+              h('div', { class: 'item__sub', text: rec ? `Recibe en la ronda ${rec.round} · ${fmtShort(rec.dueDate)}` : '' }),
+              h('div', { class: 'row', style: { gap: '4px 12px', 'margin-top': '4px' } },
+                ts == null ? h('span', { class: 'chip chip--neutral', text: 'Sin pagos aún' })
+                  : h('span', { class: `chip ${ts >= 0.9 ? 'chip--paid' : ts >= 0.6 ? 'chip--pending' : 'chip--late'}`, text: `${Math.round(ts * 100)}% puntual` }),
+                me && me.isOrganizer && me.slot !== m.slot
+                  ? h('button', { class: 'linkbtn', type: 'button', 'data-fk': `recover-${m.slot}`, 'aria-label': `Reenviar acceso a ${m.name}`, onclick: (e) => recoverAccess(m, e.currentTarget) }, 'Reenviar acceso')
+                  : null)));
         })));
     }
 
@@ -1404,6 +1517,7 @@
           qrbox,
           h('div', null, timer),
           status,
+          h('p', { class: 'lockline' }, icon('lock'), 'Tu dinero va directo de tu banco a la cuenta de quien recibe. Tanda Clara nunca lo toca.'),
           IS_PHONE ? null : h('details', { class: 'push__alt' },
             h('summary', { class: 'btn btn--ghost btn--sm', text: '¿Prefieres que te llegue el cobro a tu celular?' }), pushBox)),
         h('div', { class: 'card' },
@@ -1477,6 +1591,16 @@
       qrbox.replaceChildren(h('div', { class: 'qrbox__overlay' }, h('div', { class: 'bigcheck' }, icon('check'))));
       timer.hidden = true;
       setStatus('paid', '¡Pagada!');
+      const amt = body.querySelector('.pay__amount');
+      if (amt) {
+        const who = r && r.recipient ? r.recipient.name : 'quien recibe';
+        amt.before(h('p', { class: 'paidhead' }, '¡Listo! Tu pago llegó'));
+        amt.classList.add('pay__amount--paid');
+        const to = body.querySelector('.pay__to');
+        if (to) to.textContent = `Ya está en la cuenta de ${who} · ronda ${n} cumplida`;
+        const eb = body.querySelector('.pay .eyebrow');
+        if (eb) eb.hidden = true;
+      }
       if (c.trackingKey) status.append(h('span', { class: 'trk-line' }, 'Clave de rastreo ', h('span', { class: 'trk', text: c.trackingKey })));
       announce(`¡Pago recibido! Tu cuota de la ronda ${n} quedó registrada${c.trackingKey ? ` con clave de rastreo ${c.trackingKey}` : ''}.`, true);
       confetti();
@@ -1485,7 +1609,6 @@
       card.append(back);
       back.focus({ preventScroll: true });
       leave = setTimeout(() => { if (!destroyed) location.hash = base; }, 6500);
-      void r;
     }
 
     function expired() {

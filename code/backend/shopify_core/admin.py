@@ -16,6 +16,7 @@ El token de acceso solo vive en memoria del contenedor Lambda: nunca se guarda, 
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -25,6 +26,7 @@ from typing import Callable, Optional
 from .security import valid_shop_domain
 
 DEFAULT_API_VERSION = "2026-10"
+_CONF_RE = re.compile(r"^[A-Za-z0-9]{1,32}\Z")
 TOKEN_REFRESH_MARGIN = 300  # renovar 5 min antes de que venza
 
 ORDER_FIELDS = """
@@ -34,6 +36,8 @@ ORDER_FIELDS = """
   currentTotalPriceSet { shopMoney { amount currencyCode } presentmentMoney { amount currencyCode } }
 """
 Q_ORDER = "query CodiOrder($id: ID!) { order(id: $id) { %s } }" % ORDER_FIELDS
+# orders(query: "confirmation_number:<n>") — filtro documentado en la búsqueda de pedidos (Admin GraphQL 2026-10).
+Q_ORDERS_BY_CONF = "query CodiOrderByConf($q: String!) { orders(first: 2, query: $q) { nodes { %s } } }" % ORDER_FIELDS
 M_MARK_PAID = ("mutation CodiMarkPaid($input: OrderMarkAsPaidInput!) { orderMarkAsPaid(input: $input) { "
                "userErrors { field message } order { id name canMarkAsPaid displayFinancialStatus "
                "totalOutstandingSet { shopMoney { amount currencyCode } } } } }")
@@ -156,6 +160,14 @@ class ShopifyAdmin:
 
     def get_order(self, order_id) -> Optional[dict]:
         return (self.graphql(Q_ORDER, {"id": self.order_gid(order_id)}) or {}).get("order")
+
+    def find_by_confirmation(self, confirmation: str) -> list:
+        """Pedidos con ese número de confirmación (solo alfanumérico: nada de sintaxis de búsqueda inyectada)."""
+        if not isinstance(confirmation, str) or not _CONF_RE.match(confirmation):
+            return []
+        data = self.graphql(Q_ORDERS_BY_CONF, {"q": f"confirmation_number:{confirmation}"}) or {}
+        nodes = ((data.get("orders") or {}).get("nodes")) or []
+        return [n for n in nodes if isinstance(n, dict)]
 
     def mark_as_paid(self, order_id) -> dict:
         res = (self.graphql(M_MARK_PAID, {"input": {"id": self.order_gid(order_id)}}) or {}).get("orderMarkAsPaid") or {}

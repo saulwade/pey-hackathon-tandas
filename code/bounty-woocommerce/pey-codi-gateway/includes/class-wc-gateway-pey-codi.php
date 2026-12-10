@@ -607,7 +607,14 @@ class WC_Gateway_Pey_CoDi extends WC_Payment_Gateway {
 	private function complete_once( $order, $status, $tracking ) {
 		$lock = 'pey_codi_lock_' . $order->get_id();
 		if ( ! add_option( $lock, time(), '', 'no' ) ) { // INSERT único: solo un proceso gana.
-			return 'pending';
+			// Si un proceso murió con el candado tomado, el pedido nunca se marcaría: se recupera tras 2 min.
+			if ( ! Pey_CoDi_Logic::lock_is_stale( get_option( $lock ), time() ) ) {
+				return 'pending';
+			}
+			delete_option( $lock );
+			if ( ! add_option( $lock, time(), '', 'no' ) ) {
+				return 'pending';
+			}
 		}
 		try {
 			$order = wc_get_order( $order->get_id() ); // Releer: otro proceso pudo completarlo.
@@ -616,11 +623,14 @@ class WC_Gateway_Pey_CoDi extends WC_Payment_Gateway {
 			}
 			$order->update_meta_data( self::META_STATE, $status );
 			$order->update_meta_data( self::META_TRACKING, $tracking );
-			if ( 'paid_late' === $status && $order->has_status( array( 'cancelled', 'refunded' ) ) ) {
+			if ( Pey_CoDi_Logic::payment_needs_review( $status, $order->get_status() ) ) {
 				$order->update_status(
 					'on-hold',
-					/* translators: %s: clave de rastreo. */
-					sprintf( __( 'Pago CoDi TARDÍO confirmado por el backend (clave de rastreo: %s) sobre un pedido cancelado. Revisa inventario antes de surtir.', 'pey-codi-gateway' ), $tracking ? $tracking : 'n/d' )
+					'paid_late' === $status
+						/* translators: %s: clave de rastreo. */
+						? sprintf( __( 'Pago CoDi TARDÍO confirmado por el backend (clave de rastreo: %s) sobre un pedido cancelado. Revisa inventario antes de surtir.', 'pey-codi-gateway' ), $tracking ? $tracking : 'n/d' )
+						/* translators: %s: clave de rastreo. */
+						: sprintf( __( 'Pago CoDi confirmado por el backend (clave de rastreo: %s) sobre un pedido que ya estaba cancelado. Revisa inventario antes de surtir.', 'pey-codi-gateway' ), $tracking ? $tracking : 'n/d' )
 				);
 				$order->save();
 				return 'review';

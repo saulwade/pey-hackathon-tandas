@@ -36,7 +36,12 @@ from .security import ShopifyAuthError, check_pay_token, pay_token, token_time_s
 MAX_MARK_ATTEMPTS = 8
 SYNC_STALE_SECONDS = 60
 CHECKOUT_TOKEN_MAX_AGE = 24 * 3600  # ver verify_session_token(max_age=...)
-_GID_RE = re.compile(r"^(?:gid://shopify/Order/)?([0-9]{1,20})$")
+# Order (Admin API, estado del pedido) u OrderIdentity (página de gracias: shopify.orderConfirmation.order.id).
+# shopify.dev solo dice que ese id "corresponde al pedido en la Admin API"; no documenta que el número de
+# OrderIdentity sea el id del Order. Por eso un id OrderIdentity es solo una pista: la autorización siempre exige
+# el número de confirmación y, si no cuadra, se resuelve por ese número (índice propio o búsqueda en la Admin API).
+_GID_RE = re.compile(r"^(?:gid://shopify/(Order|OrderIdentity)/)?([0-9]{1,20})$")
+_CONF_RE = re.compile(r"^[A-Za-z0-9]{1,32}$")
 
 
 class ShopifyError(Exception):
@@ -58,11 +63,16 @@ class ShopifyConfig:
         return ("shopify-" + re.sub(r"[^a-z0-9-]", "-", self.shop.split(".", 1)[0].lower()))[:40]
 
 
-def parse_order_id(value) -> str:
+def parse_order_ref(value) -> tuple:
+    """-> (id numérico, es_OrderIdentity)."""
     m = _GID_RE.match(str(value or "").strip())
     if not m:
         raise ShopifyError("bad_order_id")
-    return str(int(m.group(1)))
+    return str(int(m.group(2))), m.group(1) == "OrderIdentity"
+
+
+def parse_order_id(value) -> str:
+    return parse_order_ref(value)[0]
 
 
 def _cents_text(cents: int) -> str:
@@ -133,6 +143,7 @@ class ShopifyService:
     @staticmethod
     def _ck(codi_oid: str) -> tuple: return (f"SHOPCODI#{codi_oid}", "META")
     def _sk(self, oid: str) -> tuple: return (f"SHOPSYNC#{self.cfg.shop}", str(oid))
+    def _confk(self, conf_hash: str) -> tuple: return (f"SHOPCONF#{self.cfg.shop}#{conf_hash}", "META")
 
     def _now(self) -> int: return int(self.clock())
 
@@ -186,24 +197,31 @@ class ShopifyService:
         cents = _to_cents_exact(n.get("amount")) if reason is None else None
         if reason is None and (cents is None or cents > self.orders.max_cents):
             reason = "amount"
+        conf = n.get("confirmation")
+        conf_hash = _h(str(conf)) if conf else None
         rec = {"order_id": oid, "shop": self.cfg.shop, "name": name, "created_at": self._now(), "source": source,
-               "test": bool(n.get("test"))}
+               "test": bool(n.get("test")), "confirmation_hash": conf_hash}
         if reason:
             rec.update(status="ignored", reason=reason)
             if self.store.put_unique(*self._rk(oid), "shopify_order", rec):
+                self._index_conf(conf_hash, oid)
                 log("shopify_order_ignored", "warning" if reason in ("currency", "amount") else "info",
                     order=name, reason=reason)
             return {"status": "ignored", "reason": reason}
-        conf = n.get("confirmation")
         rec.update(status="awaiting_payment", amount_cents=cents, currency="MXN",
-                   confirmation_hash=_h(str(conf)) if conf else None,
                    customer=str(n.get("customer")) if n.get("customer") else None,
                    reference=f"SH-{oid}-{cents}", codi_order_id=None, mark_attempts=0)
         if not self.store.put_unique(*self._rk(oid), "shopify_order", rec):
             return {"status": "duplicate"}
+        self._index_conf(conf_hash, oid)
         log("shopify_order_ingested", order=name, amountCents=cents, source=source)
         self._try_create_codi(rec)
         return {"status": "awaiting_payment", "amountCents": cents}
+
+    def _index_conf(self, conf_hash, oid: str) -> None:
+        """Número de confirmación (hash) -> pedido: resuelve ids OrderIdentity sin llamar a la Admin API."""
+        if conf_hash:
+            self.store.put_unique(*self._confk(conf_hash), "shopify_conf", {"order_id": oid})
 
     def cancelled(self, order_id) -> dict:
         try:
@@ -214,7 +232,13 @@ class ShopifyService:
         if not rec or rec["status"] != "awaiting_payment":
             return {"status": "ignored"}
         codi = self._codi_order(rec)
-        if codi and codi["status"] in ("paid", "paid_late"):
+        st = codi["status"] if codi else None
+        if codi and st not in ("paid", "paid_late"):
+            try:  # el webhook de Pey pudo perderse: conciliar antes de dar por cancelado un pedido ya pagado
+                st = self.orders.get_order(self.cfg.store_id, codi["id"])["status"]
+            except OrderError:
+                pass
+        if st in ("paid", "paid_late"):
             return self._review(rec, "cancelled_after_payment")
         rec["status"] = "cancelled"
         self._save(rec)
@@ -246,7 +270,7 @@ class ShopifyService:
         - extensión: session token válido de ESTA tienda + número de confirmación del pedido (aleatorio, solo lo ve
           quien compró). Si el webhook aún no llega, el pedido se consulta en la Admin API (y se registra).
         - página hospedada: token HMAC del enlace (emitido solo a quien ya pasó el primer camino)."""
-        oid = parse_order_id(order_id)
+        oid, identity = parse_order_ref(order_id)
         if pay_tok:
             try:
                 check_pay_token(self.cfg.client_secret, self.cfg.shop, oid, pay_tok)
@@ -265,30 +289,57 @@ class ShopifyService:
             raise ShopifyError("unauthorized") from None
         if not isinstance(confirmation, str) or not confirmation or len(confirmation) > 64:
             raise ShopifyError("unauthorized")
+        ch = _h(confirmation)
+
+        def matches(r) -> bool:
+            return bool(r and r.get("confirmation_hash") and hmac.compare_digest(r["confirmation_hash"], ch))
+
         rec = self.store.get(*self._rk(oid))
-        if rec is None:
-            rec = self._ingest_from_admin(oid)
-        if rec.get("status") == "ignored":
-            return oid, rec  # no es CoDi: no hay nada que revelar
-        if not rec.get("confirmation_hash") or not hmac.compare_digest(rec["confirmation_hash"], _h(confirmation)):
+        if matches(rec):
+            return oid, rec
+        if rec is not None and not identity:
+            if rec.get("status") == "ignored" and not rec.get("confirmation_hash"):
+                return oid, rec  # registro anterior sin hash: no es CoDi, no hay nada que revelar
             log("shopify_auth_denied", "warning", reason="confirmation_mismatch",
                 hasHash=bool(rec.get("confirmation_hash")), confLen=len(confirmation))
             raise ShopifyError("unauthorized")
-        return oid, rec
+        alias = self.store.get(*self._confk(ch)) if identity else None
+        if alias and alias.get("order_id"):
+            r2 = self.store.get(*self._rk(alias["order_id"]))
+            if matches(r2):
+                return alias["order_id"], r2
+        return self._ingest_from_admin(oid, confirmation, identity=identity)
 
-    def _ingest_from_admin(self, oid: str) -> dict:
+    def _ingest_from_admin(self, oid: str, confirmation: str, *, identity: bool = False) -> tuple:
+        """El webhook aún no llega (o el id es OrderIdentity): consulta el pedido en la Admin API. Solo se registra
+        (y solo entonces se crea un QR en Pey) si el número de confirmación coincide: un session token cualquiera de
+        la tienda no basta para provocar cobros ni registros de pedidos ajenos."""
+        def same(o) -> bool:
+            c = o.get("confirmationNumber") if isinstance(o, dict) else None
+            return isinstance(c, str) and hmac.compare_digest(c.encode(), confirmation.encode())
+
         try:
             o = self.admin.get_order(oid)
+            if not same(o):
+                o = None
+                if identity and _CONF_RE.match(confirmation):
+                    found = [n for n in self.admin.find_by_confirmation(confirmation) if same(n)]
+                    o = found[0] if len(found) == 1 else None
         except ShopifyAdminError as exc:
             log("shopify_admin_lookup_failed", "warning", error=exc.code, status=exc.status)
             raise ShopifyError("shopify_unavailable") from exc
         if not o:
             raise ShopifyError("not_found")
+        try:
+            real = parse_order_id(o.get("legacyResourceId"))
+        except ShopifyError:
+            raise ShopifyError("not_found") from None
         self.ingest(normalize_graphql(o), source="admin_lookup")
-        rec = self.store.get(*self._rk(oid))
-        if not rec:
+        rec = self.store.get(*self._rk(real))
+        if not rec or not rec.get("confirmation_hash") \
+                or not hmac.compare_digest(rec["confirmation_hash"], _h(confirmation)):
             raise ShopifyError("not_found")
-        return rec
+        return real, rec
 
     def pay_link(self, oid: str) -> Optional[str]:
         if not self.cfg.pay_page_url:
@@ -332,11 +383,26 @@ class ShopifyService:
     # ================================================ 4. marcar pagado
     def on_codi_result(self, result: dict) -> Optional[dict]:
         """Gancho para handlers/webhook.py tras OrdersService.handle_webhook. Ignora órdenes que no son de Shopify."""
-        if not isinstance(result, dict) or result.get("status") not in ("paid", "paid_late") or not result.get("orderId"):
+        if not isinstance(result, dict) or not result.get("orderId"):
             return None
-        if not self.store.get(*self._ck(result["orderId"])):
+        st = result.get("status")
+        if st not in ("paid", "paid_late", "extra_payment", "mismatch"):
             return None
+        link = self.store.get(*self._ck(result["orderId"]))
+        if not link or link.get("shop") != self.cfg.shop:
+            return None
+        if st in ("extra_payment", "mismatch"):
+            # dinero real que NO cubre el pedido (otro monto o segundo pago del mismo QR): la tienda debe verlo
+            return self._flag(link["order_id"], "codi_extra_payment" if st == "extra_payment" else "codi_amount_mismatch",
+                              result["orderId"])
         return self.sync_paid(result["orderId"])
+
+    def _flag(self, oid: str, reason: str, codi_oid: str) -> dict:
+        """Anomalía de dinero que no cambia el estado del pedido: queda en la lista needsReview de reconcile()."""
+        self.store.put(f"SHOPSYNC#{self.cfg.shop}", f"{oid}#{codi_oid}#{reason}", "shopify_sync",
+                       {"order_id": oid, "status": "needs_review", "reason": reason, "attempts": 0, "at": self._now()})
+        log("shopify_needs_review", "warning", reason=reason)
+        return {"status": "needs_review", "reason": reason}
 
     def _review(self, rec: dict, reason: str) -> dict:
         rec.update(status="needs_review", last_error=reason)
@@ -351,6 +417,13 @@ class ShopifyService:
         rec = self.store.get(*self._rk(link["order_id"])) if link and link.get("shop") == self.cfg.shop else None
         if not rec:
             return {"status": "unmatched"}
+        if rec.get("codi_order_id") and rec["codi_order_id"] != codi_oid \
+                and rec["status"] not in ("awaiting_payment", "cancelled"):
+            # el pedido ya se cobró con OTRO QR (p. ej. se pagó el QR vencido y también el nuevo): segundo cobro real
+            other = self.store.get(f"ORDER#{codi_oid}", "META")
+            if other and other.get("status") in ("paid", "paid_late"):
+                return self._flag(rec["order_id"], "duplicate_payment", codi_oid)
+            return {"status": "not_paid"}
         if rec["status"] == "marked":
             return {"status": "already_marked"}
         if rec["status"] == "needs_review":

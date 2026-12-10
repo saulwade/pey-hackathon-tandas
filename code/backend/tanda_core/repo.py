@@ -2,6 +2,7 @@
 
 Diseño de tabla única `pk`/`sk`:
   TANDA#<id>   META | MEMBER#<id> | ROUND#<nn> | CONTRIB#<nn>#<memberId> | EVENT#<ts>#<rand>
+               CLAIM#SLOT#<nn> | CLAIM#PHONE#<sha256> (reserva única de lugar/celular al unirse; owner="" = libre)
   WEBHOOK#<webhook-id> META      (idempotencia de webhooks, con `ttl`)
   TX#<transactionId>   META      (un pago de Pey solo puede acreditarse una vez)
   RL#<bucket:hash>     W#<inicio de ventana>  (contador de límite de intentos, con `ttl`)
@@ -44,6 +45,7 @@ class InMemoryRepo:
         self.txs: dict = {}
         self.docs: dict = {}
         self.counters: dict = {}
+        self.claims: dict = {}
 
     def put_doc(self, pk: str, sk: str, kind: str, item: dict): self.docs[(pk, sk)] = dict(item)
     def get_doc(self, pk: str, sk: str) -> Optional[dict]:
@@ -74,6 +76,37 @@ class InMemoryRepo:
     def list_members(self, tid: str) -> list:
         ms = [Member(**d) for (t, _), d in self.members.items() if t == tid]
         return sorted(ms, key=lambda m: m.slot)
+    def bump_token_gen(self, tid: str, mid: str) -> Optional[int]:
+        d = self.members.get((tid, mid))
+        if not d:
+            return None
+        d["token_gen"] = int(d.get("token_gen") or 0) + 1
+        return d["token_gen"]
+    def set_member_bank_status(self, tid: str, mid: str, status: str) -> None:
+        if (tid, mid) in self.members:
+            self.members[(tid, mid)]["bank_status"] = status
+    def set_organizer_if_empty(self, tid: str, mid: str) -> bool:
+        d = self.tandas.get(tid)
+        if not d or d.get("organizer_member_id"):
+            return False
+        d["organizer_member_id"] = mid
+        return True
+
+    # reservas únicas (lugar / celular) al unirse
+    def claim(self, tid: str, name: str, owner: str, now: int, *, replace_owner: Optional[str] = None) -> bool:
+        cur = self.claims.get((tid, name))
+        free = cur is None or not cur["owner"]
+        if not (free or (replace_owner is not None and cur["owner"] == replace_owner)):
+            return False
+        self.claims[(tid, name)] = {"owner": owner, "at": int(now)}
+        return True
+    def get_claim(self, tid: str, name: str) -> Optional[dict]:
+        c = self.claims.get((tid, name))
+        return dict(c) if c else None
+    def release_claim(self, tid: str, name: str, owner: str) -> None:
+        cur = self.claims.get((tid, name))
+        if cur and cur["owner"] == owner:
+            cur["owner"] = ""
 
     # rounds
     def put_round(self, r: Round, *, expected_status: Optional[str] = None) -> bool:
@@ -95,6 +128,15 @@ class InMemoryRepo:
         if unless_status is not None and cur is not None and cur["status"] == unless_status:
             return False
         self.contribs[(c.tanda_id, c.round, c.member_id)] = item_of(c)
+        return True
+    def update_contribution(self, tid: str, n: int, mid: str, fields: dict, *, unless_status: Optional[str] = None,
+                            expect: Optional[dict] = None) -> bool:
+        cur = self.contribs.get((tid, n, mid))
+        if cur is None or (unless_status is not None and cur["status"] == unless_status):
+            return False
+        if any(cur.get(k) != val for k, val in (expect or {}).items()):
+            return False
+        cur.update(fields)
         return True
     def get_contribution(self, tid: str, n: int, mid: str) -> Optional[Contribution]:
         d = self.contribs.get((tid, n, mid))
@@ -220,6 +262,48 @@ class DynamoRepo:
     def list_members(self, tid: str) -> list:
         return sorted((Member(**d) for d in self._query(f"TANDA#{tid}", "MEMBER#")), key=lambda m: m.slot)
 
+    def _update(self, pk: str, sk: str, **kwargs):
+        try:
+            return self.t.update_item(Key={"pk": pk, "sk": sk}, **kwargs)
+        except self.t.meta.client.exceptions.ConditionalCheckFailedException:
+            return None
+
+    def bump_token_gen(self, tid: str, mid: str) -> Optional[int]:
+        """ADD atómico: dos rotaciones simultáneas dan generaciones distintas y no pisan otros campos del miembro."""
+        res = self._update(f"TANDA#{tid}", f"MEMBER#{mid}", UpdateExpression="ADD #g :one",
+                           ConditionExpression="attribute_exists(pk)", ExpressionAttributeNames={"#g": "token_gen"},
+                           ExpressionAttributeValues={":one": 1}, ReturnValues="UPDATED_NEW")
+        return int(res["Attributes"]["token_gen"]) if res else None
+
+    def set_member_bank_status(self, tid: str, mid: str, status: str) -> None:
+        self._update(f"TANDA#{tid}", f"MEMBER#{mid}", UpdateExpression="SET #b = :b",
+                     ConditionExpression="attribute_exists(pk)", ExpressionAttributeNames={"#b": "bank_status"},
+                     ExpressionAttributeValues={":b": status})
+
+    def set_organizer_if_empty(self, tid: str, mid: str) -> bool:
+        res = self._update(f"TANDA#{tid}", "META", UpdateExpression="SET #o = :m",
+                           ConditionExpression="attribute_exists(pk) AND (attribute_not_exists(#o) OR #o = :e)",
+                           ExpressionAttributeNames={"#o": "organizer_member_id"},
+                           ExpressionAttributeValues={":m": mid, ":e": ""})
+        return res is not None
+
+    # reservas únicas (lugar / celular) al unirse
+    def claim(self, tid: str, name: str, owner: str, now: int, *, replace_owner: Optional[str] = None) -> bool:
+        cond = "attribute_not_exists(pk) OR #o = :e"
+        values = {":e": ""}
+        if replace_owner is not None:
+            cond += " OR #o = :r"
+            values[":r"] = replace_owner
+        return self._put(f"TANDA#{tid}", f"CLAIM#{name}", "claim", {"owner": owner, "at": int(now)},
+                         condition={"ConditionExpression": cond, "ExpressionAttributeNames": {"#o": "owner"},
+                                    "ExpressionAttributeValues": values})
+    def get_claim(self, tid: str, name: str) -> Optional[dict]:
+        return self._get(f"TANDA#{tid}", f"CLAIM#{name}")
+    def release_claim(self, tid: str, name: str, owner: str) -> None:
+        self._put(f"TANDA#{tid}", f"CLAIM#{name}", "claim", {"owner": "", "at": 0},
+                  condition={"ConditionExpression": "#o = :me", "ExpressionAttributeNames": {"#o": "owner"},
+                             "ExpressionAttributeValues": {":me": owner}})
+
     # rounds
     def put_round(self, r: Round, *, expected_status: Optional[str] = None) -> bool:
         cond = None
@@ -240,6 +324,32 @@ class DynamoRepo:
             cond = {"ConditionExpression": "attribute_not_exists(pk) OR #s <> :st", "ExpressionAttributeNames": {"#s": "status"},
                     "ExpressionAttributeValues": {":st": unless_status}}
         return self._put(f"TANDA#{c.tanda_id}", f"CONTRIB#{c.round:03d}#{c.member_id}", "contribution", item_of(c), condition=cond)
+    def update_contribution(self, tid: str, n: int, mid: str, fields: dict, *, unless_status: Optional[str] = None,
+                            expect: Optional[dict] = None) -> bool:
+        """UpdateItem por campos (no PutItem de una copia vieja): un proceso lento (recordatorio, webhook) ya no borra
+        el QR que otro acaba de crear. `expect` = {campo: valor} exigidos (None = ausente/nulo); False si no se cumple."""
+        names, values, sets = {}, {}, []
+        for i, (k, val) in enumerate(fields.items()):
+            names[f"#f{i}"], values[f":v{i}"] = k, val
+            sets.append(f"#f{i} = :v{i}")
+        if not sets:
+            return True
+        conds = ["attribute_exists(pk)"]
+        if unless_status is not None:
+            names["#s"], values[":st"] = "status", unless_status
+            conds.append("#s <> :st")
+        for i, (k, val) in enumerate((expect or {}).items()):
+            names[f"#e{i}"] = k
+            if val is None:
+                values[":nulltype"] = "NULL"
+                conds.append(f"(attribute_not_exists(#e{i}) OR attribute_type(#e{i}, :nulltype))")
+            else:
+                values[f":e{i}"] = val
+                conds.append(f"#e{i} = :e{i}")
+        res = self._update(f"TANDA#{tid}", f"CONTRIB#{n:03d}#{mid}", UpdateExpression="SET " + ", ".join(sets),
+                           ConditionExpression=" AND ".join(conds), ExpressionAttributeNames=names,
+                           ExpressionAttributeValues=values)
+        return res is not None
     def get_contribution(self, tid: str, n: int, mid: str) -> Optional[Contribution]:
         d = self._get(f"TANDA#{tid}", f"CONTRIB#{n:03d}#{mid}")
         return Contribution(**d) if d else None

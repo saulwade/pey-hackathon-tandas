@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 from dataclasses import dataclass
 from typing import Optional
 
 TOKEN_VERSION = "v1"
+_DIGITS = re.compile(r"[0-9]{1,12}")
 TOKEN_TTL_SECONDS = 90 * 86400      # mínimo; el servicio lo escala a la duración de la tanda (G-7)
 TOKEN_MAX_TTL_SECONDS = 420 * 86400  # tope: tanda mensual de 12 + margen
 TOKEN_REFRESH_HINT_SECONDS = 15 * 86400
@@ -58,7 +60,9 @@ def check_member_token(app_secret: str, tanda_id: str, member_id: str, token: st
     if not app_secret_ok(app_secret) or not isinstance(token, str) or len(token) > 200:
         return TokenCheck(False, "malformed")
     parts = token.split(".")
-    if len(parts) != 4 or parts[0] != TOKEN_VERSION or not parts[1].isdigit() or not parts[2].isdigit():
+    # [0-9] ASCII: str.isdigit() acepta "²" o "٣" y luego int() lanzaba ValueError (500 en vez de 401)
+    if (len(parts) != 4 or parts[0] != TOKEN_VERSION or not _DIGITS.fullmatch(parts[1])
+            or not _DIGITS.fullmatch(parts[2])):
         return TokenCheck(False, "malformed")
     exp, gen, sig = int(parts[1]), int(parts[2]), parts[3]
     expected = _sig(app_secret, tanda_id, member_id, exp, gen)

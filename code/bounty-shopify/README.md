@@ -85,7 +85,7 @@ Sin tienda, para verificar el despliegue: `set -a; . code/bounty-shopify/.env; s
   ```bash
   curl -X POST -H "X-Store-Id: shopify-TU-TIENDA" -H "X-Store-Token: $TOKEN" "$API/shopify/reconcile"
   ```
-  (`TOKEN` = `scripts/make_store_token.py shopify-TU-TIENDA`). Responde `{retried:[...], needsReview:[{orderId, reason}]}`; los de revisión se resuelven a mano en el admin (p. ej. reembolsar por fuera o marcar pagado).
+  (`TOKEN` = `scripts/make_store_token.py shopify-TU-TIENDA`). Responde `{retried:[...], needsReview:[{orderId, reason}]}`; los de revisión se resuelven a mano en el admin (p. ej. reembolsar por fuera o marcar pagado). Motivos posibles, entre otros: `duplicate_payment` (pagó el QR vencido y el nuevo), `codi_amount_mismatch`, `codi_extra_payment` y pedidos cancelados con pago ya recibido. La página de gracias puede mandar `gid://shopify/OrderIdentity/<n>`: el backend lo acepta como pista y siempre exige el número de confirmación.
 - La extensión también reintenta el marcado al consultar (acotado a 8 intentos por pedido).
 - Reporte de cobros: `GET /orders?status=paid` con el mismo `X-Store-Id` (contrato `/orders`, `docs/09`).
 

@@ -46,7 +46,10 @@ def lambda_handler(event, context=None):
             raw = base64.b64decode(raw, validate=True)
         except (binascii.Error, ValueError, TypeError):
             return _resp(400, {"error": "invalid_webhook"})
-    raw_bytes = raw if isinstance(raw, bytes) else raw.encode()
+    try:
+        raw_bytes = raw if isinstance(raw, bytes) else raw.encode()
+    except UnicodeEncodeError:  # texto no representable en UTF-8: no pudo venir firmado de Pey (antes: excepción sin manejar)
+        return _resp(400, {"error": "invalid_webhook"})
     if len(raw_bytes) > MAX_WEBHOOK_BYTES:
         return _resp(413, {"error": "body_too_large"})
     headers = event.get("headers") or {}

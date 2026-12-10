@@ -535,3 +535,116 @@ textarea.input { min-height: 110px; resize: vertical; }
 .push__alt > summary { list-style: none; cursor: pointer; }
 .push__alt > summary::-webkit-details-marker { display: none; }
 .push__alt[open] > .push { margin-top: 10px; }
+
+/* ======================================================================
+   Mejoras de UX (dic 2026): pasos, turnos, cuenta regresiva, seguridad,
+   WhatsApp, celebración de pago.
+   ====================================================================== */
+.card__head { flex-wrap: wrap; }
+
+/* Pasos del flujo de quien organiza */
+.flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; counter-reset: none; }
+.flow__step { display: grid; justify-items: center; gap: 6px; text-align: center; position: relative; }
+.flow__step + .flow__step::before {
+  content: ""; position: absolute; top: 17px; right: 50%; width: 100%; height: 3px; border-radius: 3px;
+  background: var(--line-2); z-index: 0;
+}
+.flow__step--done + .flow__step::before, .flow__step--done + .flow__step--now::before { background: var(--jade); }
+.flow__n {
+  position: relative; z-index: 1; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--font-display); font-weight: 850; background: #fff; color: var(--ink-3); border: 2.5px solid var(--line-2);
+}
+.flow__n svg { width: 18px; height: 18px; }
+.flow__step--done .flow__n { background: var(--jade); border-color: var(--jade); color: #fff; }
+.flow__step--now .flow__n { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 0 0 5px var(--brand-soft); }
+.flow__t { font-size: .8rem; font-weight: 700; color: var(--ink-3); line-height: 1.2; }
+.flow__step--now .flow__t { color: var(--brand-2); }
+.flow__step--done .flow__t { color: var(--jade-2); }
+
+/* Pagas → recibes (al unirse) */
+.deal { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; margin-top: 14px; }
+.deal > div { display: grid; gap: 2px; background: #fff; border-radius: 14px; padding: 10px 12px; border: 1px solid #F2C3D4; }
+.deal span { font-size: .78rem; font-weight: 700; color: var(--ink-2); }
+.deal b { font-family: var(--font-display); font-size: 1.3rem; line-height: 1.1; }
+.deal small { font-size: .78rem; color: var(--ink-2); }
+.deal > div:last-child b { color: var(--jade-2); }
+.deal__arrow { font-size: 1.4rem; font-weight: 800; color: var(--brand); }
+
+/* Cuenta regresiva de la ronda */
+.due {
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: .8rem; font-weight: 800;
+  padding: 4px 10px; border-radius: 999px; background: #E4ECFB; color: #183C8C;
+}
+.due svg { width: 15px; height: 15px; }
+.due--soon { background: var(--amber-soft); color: #6B3E00; }
+.due--late { background: var(--red-soft); color: var(--red); }
+
+/* Resumen de la ronda: quién falta */
+.roundsum { margin-top: 12px; padding: 10px 14px; border-radius: 14px; background: var(--amber-soft); color: #6B3E00; font-size: .95rem; }
+.roundsum--ok { background: var(--jade-soft); color: var(--jade-2); font-weight: 700; display: flex; gap: 8px; align-items: center; }
+.roundsum svg { width: 20px; height: 20px; flex: none; }
+.roundcard--funded { border-color: #E7CF7A; box-shadow: 0 0 0 4px var(--gold-soft), var(--shadow); }
+.bar { height: 16px; }
+
+/* Botón de WhatsApp (verde accesible: texto blanco sobre #0E7A4E = 5.4:1) */
+.btn--wa { --bg-btn: #0E7A4E; --fg-btn: #fff; --bd-btn: #0E7A4E; }
+.btn--wa:hover { --bg-btn: #0A603D; }
+
+/* Lista de integrantes en 2 columnas (el chip va abajo del nombre en celulares chicos) */
+.item--2col { grid-template-columns: 40px 1fr; align-items: start; }
+.item--2col .linkbtn { padding: 0; min-height: 32px; }
+
+/* Turnos */
+.turns { list-style: none; margin: 0; padding: 0; display: grid; position: relative; }
+.turn { display: grid; grid-template-columns: 36px 1fr auto; gap: 12px; align-items: center; padding: 8px 0; position: relative; }
+.turn + .turn::before { content: ""; position: absolute; left: 17px; top: -10px; height: 20px; width: 2px; background: var(--line-2); }
+.turn__dot {
+  width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; position: relative; z-index: 1;
+  font-family: var(--font-display); font-weight: 850; font-size: .95rem;
+  background: #fff; border: 2px solid var(--line-2); color: var(--ink-3);
+}
+.turn__dot svg { width: 18px; height: 18px; }
+.turn__body { display: grid; line-height: 1.3; min-width: 0; }
+.turn__tag { font-size: .78rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: var(--bg-2); color: var(--ink-2); white-space: nowrap; }
+.turn--done .turn__dot { background: var(--jade); border-color: var(--jade); color: #fff; }
+.turn--done .turn__tag { background: var(--jade-soft); color: var(--jade-2); }
+.turn--now { background: linear-gradient(90deg, var(--brand-soft), transparent 85%); border-radius: 14px; margin: 0 -8px; padding: 10px 8px; }
+.turn--now .turn__dot { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 0 0 4px rgba(176, 23, 79, .18); }
+.turn--now .turn__tag { background: var(--brand); color: #fff; }
+.turn--next .turn__dot { border-color: var(--brand); color: var(--brand-2); border-style: dashed; }
+.turn--next .turn__tag { background: var(--brand-soft); color: var(--brand-2); }
+.turn--me .turn__body b { color: var(--brand-2); }
+
+/* ¿Por qué es seguro? */
+.safe { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.safe li { display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: start; }
+.safe b { display: block; }
+.safe span { color: var(--ink-2); font-size: .93rem; }
+.safe__ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--jade-soft); color: var(--jade-2); }
+.safe__ic svg { width: 22px; height: 22px; }
+details.safe-card > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 44px;
+}
+details.safe-card > summary::-webkit-details-marker { display: none; }
+details.safe-card > summary::after {
+  content: ""; margin-left: auto; width: 10px; height: 10px; border-right: 2px solid var(--ink-3); border-bottom: 2px solid var(--ink-3);
+  transform: rotate(45deg); transition: transform .2s ease;
+}
+details.safe-card[open] > summary::after { transform: rotate(-135deg); }
+details.safe-card[open] > summary { margin-bottom: 14px; }
+
+/* Pago */
+.lockline { display: flex; gap: 8px; align-items: flex-start; justify-content: center; font-size: .85rem; color: var(--ink-2); text-align: left; }
+.lockline svg { width: 18px; height: 18px; flex: none; color: var(--jade); margin-top: 1px; }
+.paidhead { font-family: var(--font-display); font-weight: 850; font-size: 1.35rem; color: var(--jade-2); animation: pop .5s cubic-bezier(.2, 1.4, .4, 1) both; }
+.pay__amount--paid { color: var(--jade-2); }
+.toast { display: flex; gap: 10px; align-items: center; }
+.toast svg { width: 20px; height: 20px; flex: none; }
+
+@media (max-width: 380px) {
+  .deal { grid-template-columns: 1fr; }
+  .deal__arrow { transform: rotate(90deg); justify-self: center; line-height: 1; }
+  .flow__t { font-size: .74rem; }
+}
+.qrbox--paid { width: min(56vw, 200px); transition: width .4s ease; }
+.qrbox--paid .bigcheck { width: 104px; height: 104px; }

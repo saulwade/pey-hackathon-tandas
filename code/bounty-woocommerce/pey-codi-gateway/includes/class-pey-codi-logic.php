@@ -250,6 +250,32 @@ final class Pey_CoDi_Logic {
 	}
 
 	/**
+	 * ¿Un pago confirmado (a tiempo o tardío) cae sobre un pedido que ya no se puede surtir sin revisión?
+	 * WooCommerce cancela solo los pedidos pendientes al vencer "Mantener inventario" (60 min por defecto, igual que
+	 * la vigencia del QR): un pago a tiempo puede llegar a un pedido cancelado cuyo inventario ya se liberó, y
+	 * payment_complete() lo pasaría a "procesando" sin aviso.
+	 *
+	 * @param string $status    paid|paid_late.
+	 * @param string $wc_status Estado del pedido en WooCommerce (sin prefijo wc-).
+	 * @return bool
+	 */
+	public static function payment_needs_review( $status, $wc_status ) {
+		return in_array( $status, array( 'paid', 'paid_late' ), true ) && in_array( $wc_status, array( 'cancelled', 'refunded' ), true );
+	}
+
+	/**
+	 * ¿El candado de "marcar pagado" quedó abandonado (el proceso murió antes de liberarlo)?
+	 *
+	 * @param mixed $locked_at Unix guardado en el candado.
+	 * @param int   $now       Unix actual.
+	 * @param int   $ttl       Segundos tras los cuales se considera abandonado.
+	 * @return bool
+	 */
+	public static function lock_is_stale( $locked_at, $now, $ttl = 120 ) {
+		return ! is_numeric( $locked_at ) || (int) $now - (int) $locked_at > $ttl;
+	}
+
+	/**
 	 * Clave de rastreo segura para notas (solo alfanuméricos, máx. 40).
 	 *
 	 * @param mixed $key Clave.

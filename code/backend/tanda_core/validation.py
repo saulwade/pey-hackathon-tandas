@@ -20,6 +20,9 @@ MAX_CONTRIBUTION_CENTS = 5_000_000    # $50,000.00 por cuota (el tope operativo 
 MIN_MEMBERS, MAX_MEMBERS = 3, 30
 NAME_MIN, NAME_MAX = 2, 60
 NOTE_MAX = 300
+# Los nombres son PÚBLICOS (ledger, eventos, concepto del cobro): no deben poder cargar un celular ni una CLABE.
+PERSON_NAME_MAX_DIGITS = 4
+TANDA_NAME_MAX_DIGITS = 6
 MAX_BODY_BYTES = 16 * 1024
 
 # Letras (incluye acentos/ñ), dígitos, espacio y puntuación común en nombres de grupos y personas.
@@ -49,6 +52,8 @@ def tanda_name(value: Any) -> str:
         raise ValidationError("bad_name", f"El nombre debe tener entre {NAME_MIN} y {NAME_MAX} caracteres")
     if not _TANDA_NAME_RE.match(v) or "_" in v:
         raise ValidationError("bad_name", "El nombre solo puede tener letras, números, espacios y puntuación básica")
+    if sum(ch.isdigit() for ch in v) > TANDA_NAME_MAX_DIGITS:
+        raise ValidationError("bad_name", "El nombre es público: no pongas teléfonos ni cuentas")
     return v
 
 
@@ -58,6 +63,8 @@ def person_name(value: Any) -> str:
         raise ValidationError("bad_name", f"El nombre debe tener entre {NAME_MIN} y {NAME_MAX} caracteres")
     if not _PERSON_NAME_RE.match(v) or not any(ch.isalpha() for ch in v):
         raise ValidationError("bad_name", "El nombre solo puede tener letras, números, espacios, punto, guion y apóstrofo")
+    if sum(ch.isdigit() for ch in v) > PERSON_NAME_MAX_DIGITS:
+        raise ValidationError("bad_name", "El nombre es público: no pongas teléfonos ni cuentas")
     return v
 
 
@@ -92,7 +99,7 @@ def strict_int(value: Any, code: str, label: str) -> int:
         return value
     if isinstance(value, float) and value.is_integer():
         return int(value)
-    if isinstance(value, str) and re.fullmatch(r"\s*\d{1,4}\s*", value):
+    if isinstance(value, str) and re.fullmatch(r"\s*[0-9]{1,4}\s*", value):
         return int(value)
     raise ValidationError(code, f"{label}: se esperaba un número entero")
 
@@ -110,16 +117,22 @@ def choice(value: Any, options, code: str, label: str) -> str:
     return value
 
 
+def _ascii_digits(value: str) -> str:
+    """Convierte dígitos Unicode (de ancho completo "５", arábigos "٥", etc.) a ASCII. Sin esto "５５…" y "55…"
+    serían celulares distintos (se saltaba `phone_already_joined`) y Pey los rechaza ([0-9] ASCII)."""
+    return "".join(str(unicodedata.decimal(ch)) if ch.isdecimal() and not ch.isascii() else ch for ch in value)
+
+
 def phone(value: Any) -> str:
     """Celular MX de 10 dígitos. Tolera espacios, guiones, paréntesis y prefijo +52 / 52."""
     if not isinstance(value, str):
         raise ValidationError("bad_phone", "Celular de 10 dígitos")
-    digits = re.sub(r"[\s\-().]", "", value)
+    digits = re.sub(r"[\s\-().]", "", _ascii_digits(value))
     if digits.startswith("+52"):
         digits = digits[3:]
     elif len(digits) == 12 and digits.startswith("52"):
         digits = digits[2:]
-    if not re.fullmatch(r"\d{10}", digits):
+    if not re.fullmatch(r"[0-9]{10}", digits):
         raise ValidationError("bad_phone", "Celular de 10 dígitos")
     return digits
 
@@ -127,8 +140,8 @@ def phone(value: Any) -> str:
 def clabe(value: Any) -> str:
     if not isinstance(value, str):
         raise ValidationError("bad_clabe", "CLABE inválida (18 dígitos con dígito verificador)")
-    v = re.sub(r"[\s\-]", "", value)
-    if not is_valid_clabe(v):
+    v = re.sub(r"[\s\-]", "", _ascii_digits(value))
+    if not re.fullmatch(r"[0-9]{18}", v) or not is_valid_clabe(v):
         raise ValidationError("bad_clabe", "CLABE inválida (18 dígitos con dígito verificador)")
     return v
 

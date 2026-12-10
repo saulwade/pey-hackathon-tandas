@@ -15,6 +15,7 @@ Los campos de Pey se leen solo vía `tanda_core.peyfields`.
 from __future__ import annotations
 
 import calendar
+import hashlib
 import re
 import secrets
 import time
@@ -221,34 +222,73 @@ class TandaService:
         if any(m.phone == phone for m in members):
             raise TandaError("phone_already_joined", "Ese celular ya está en la tanda", http_status=409)
         taken = {m.slot for m in members}
-        if slot is None:
-            slot = next(s for s in range(1, t.max_members + 1) if s not in taken)
         if slot in taken:
             raise TandaError("slot_taken", http_status=409)
+        # Reservas únicas (escritura condicional) ANTES de llamar a Pey: dos "unirse" simultáneos ya no pueden quedar
+        # en el mismo lugar ni pasar del cupo (antes la tanda quedaba con N+1 integrantes y nunca podía iniciar).
+        mid = self.new_id()
+        if slot is None:
+            slot = next((s for s in range(1, t.max_members + 1) if s not in taken and self._claim_join(t.id, f"SLOT#{s:03d}", mid)), None)
+            if slot is None:
+                raise TandaError("tanda_full", http_status=409)
+        elif not self._claim_join(t.id, f"SLOT#{slot:03d}", mid):
+            raise TandaError("slot_taken", http_status=409)
+        claims = [f"SLOT#{slot:03d}"]
+        phone_claim = "PHONE#" + hashlib.sha256(phone.encode()).hexdigest()[:32]
+        if not self._claim_join(t.id, phone_claim, mid):
+            self._release_join(t.id, claims, mid)
+            raise TandaError("phone_already_joined", "Ese celular ya está en la tanda", http_status=409)
+        claims.append(phone_claim)
         bank_id, bank_status, last4 = None, BANK_PENDING, ""
-        if t.mode == "direct":
-            last4 = clabe[-4:]
-            try:
-                res = self._need_pey().register_bank_account(
-                    alias=f"{t.name[:30]}-{slot}", name=name, clabe=clabe, entity="PERSON")
-            except (PeyError, ValueError) as exc:
-                raise pey_error_to_tanda(exc, op="register_bank_account", rejected_code="pey_bank_account_failed") from exc
-            bank_id = pf.bank_account_id(res)
-            if not bank_id:
-                log("pey_bad_response", "error", op="register_bank_account")
-                raise TandaError("pey_bad_response", "Respuesta inesperada de Pey", http_status=502)
-            bank_status = pf.bank_status(res, BANK_PENDING)
+        try:
+            if t.mode == "direct":
+                last4 = clabe[-4:]
+                try:
+                    res = self._need_pey().register_bank_account(
+                        alias=f"{t.name[:30]}-{slot}", name=name, clabe=clabe, entity="PERSON")
+                except (PeyError, ValueError) as exc:
+                    raise pey_error_to_tanda(exc, op="register_bank_account", rejected_code="pey_bank_account_failed") from exc
+                bank_id = pf.bank_account_id(res)
+                if not bank_id:
+                    log("pey_bad_response", "error", op="register_bank_account")
+                    raise TandaError("pey_bad_response", "Respuesta inesperada de Pey", http_status=502)
+                bank_status = pf.bank_status(res, BANK_PENDING)
+            if self.repo.get_tanda(tanda_id).status != TANDA_OPEN:
+                raise TandaError("tanda_not_open", "Los lugares se bloquean al iniciar (evita lugares revendidos)", http_status=409)
+        except BaseException:
+            self._release_join(t.id, claims, mid)
+            raise
         m = Member(
-            id=self.new_id(), tanda_id=tanda_id, name=name, slot=slot, phone=phone, clabe_last4=last4,
+            id=mid, tanda_id=tanda_id, name=name, slot=slot, phone=phone, clabe_last4=last4,
             bank_account_id=bank_id, bank_status=bank_status, consent_at=self._now(), joined_at=self._now(),
         )
         self.repo.put_member(m)
-        if not t.organizer_member_id:
-            t.organizer_member_id = m.id
-            self.repo.put_tanda(t)
+        # condicional: con un put_tanda de la copia leída al inicio, un "unirse" lento podía regresar a `open` una
+        # tanda que otro ya había iniciado, o dos primeros integrantes creerse organizadores.
+        self.repo.set_organizer_if_empty(tanda_id, m.id)
         self._event(tanda_id, "member_joined", slot=slot, name=_mask_name(m.name), bank_status=bank_status)
         log("member_joined", tanda=tanda_id, slot=slot, bankStatus=bank_status)
         return m
+
+    JOIN_CLAIM_STALE_SECONDS = 300  # reserva sin integrante (p.ej. el Lambda murió esperando a Pey): se puede retomar
+
+    def _claim_join(self, tid: str, name: str, mid: str) -> bool:
+        now = self._now()
+        if self.repo.claim(tid, name, mid, now):
+            return True
+        cur = self.repo.get_claim(tid, name) or {}
+        owner = cur.get("owner") or ""
+        if (owner and now - int(cur.get("at") or 0) > self.JOIN_CLAIM_STALE_SECONDS
+                and self.repo.get_member(tid, owner) is None):
+            return self.repo.claim(tid, name, mid, now, replace_owner=owner)
+        return False
+
+    def _release_join(self, tid: str, names: list, mid: str) -> None:
+        for name in names:
+            try:
+                self.repo.release_claim(tid, name, mid)
+            except Exception as exc:  # noqa: BLE001 - la reserva vieja se retoma tras JOIN_CLAIM_STALE_SECONDS
+                log("join_release_failed", "warning", tanda=tid, errorType=type(exc).__name__)
 
     def sync_bank_accounts(self, tanda_id: Optional[str] = None) -> int:
         """Consulta a Pey las cuentas en PENDING/PROCESSING (el webhook bank.account.updated NO avisa de ERROR)."""
@@ -265,7 +305,7 @@ class TandaService:
                     new = pf.bank_status(res, m.bank_status)
                     if new != m.bank_status:
                         m.bank_status = new
-                        self.repo.put_member(m)
+                        self.repo.set_member_bank_status(t.id, m.id, new)  # sin pisar token_gen (rotación)
                         self._event(t.id, "bank_account_status", slot=m.slot, status=new)
                         updated += 1
         return updated
@@ -307,7 +347,7 @@ class TandaService:
                 self.repo.put_contribution(Contribution(t.id, number, m.id, t.contribution_cents))
         t = self.repo.get_tanda(t.id)
         t.current_round = number
-        self.repo.put_tanda(t)
+        self.repo.put_tanda(t, expected_status=TANDA_ACTIVE)
         self._event(t.id, "round_opened", round=number, due=r.due_date)
 
     # --------------------------------------------------------- tokens miembro
@@ -338,8 +378,9 @@ class TandaService:
         m = self.repo.get_member(tanda_id, member_id)
         if not m:
             raise TandaError("unauthorized", http_status=401)
-        m.token_gen += 1
-        self.repo.put_member(m)
+        # ADD atómico (no put_member de una copia): un sync de CLABE concurrente ya no puede revivir el token viejo
+        if self.repo.bump_token_gen(tanda_id, member_id) is None:
+            raise TandaError("unauthorized", http_status=401)
         log("member_token_rotated", tanda=tanda_id, slot=m.slot)
         out = self.issue_member_token(tanda_id, member_id, app_secret)
         out["refreshAfter"] = out["memberTokenExpiresAt"] - TOKEN_REFRESH_HINT_SECONDS
@@ -358,8 +399,8 @@ class TandaService:
         m = next((x for x in self.repo.list_members(tanda_id) if x.slot == slot), None)
         if not m:
             raise TandaError("not_found", "Integrante no encontrado", http_status=404)
-        m.token_gen += 1
-        self.repo.put_member(m)
+        if self.repo.bump_token_gen(tanda_id, m.id) is None:
+            raise TandaError("not_found", "Integrante no encontrado", http_status=404)
         log("member_access_recovered", tanda=tanda_id, slot=m.slot)
         out = self.issue_member_token(tanda_id, m.id, app_secret)
         out.update({"memberId": m.id, "slot": m.slot})
@@ -424,7 +465,7 @@ class TandaService:
         except PeyUnknownOutcome as exc:
             # NO reintentar: el QR pudo haberse creado. Nadie lo vio, así que no puede pagarse; esperamos y avisamos.
             c.charge_unknown_at = self._now()
-            self.repo.put_contribution(c, unless_status=CONTRIB_PAID)
+            self._update_contrib(c, charge_unknown_at=c.charge_unknown_at)
             self._event(tanda_id, "charge_unknown_outcome", round=round_no, slot=payer.slot)
             raise pey_error_to_tanda(exc, op="create_qr", rejected_code="pey_charge_failed") from exc
         except (PeyError, ValueError) as exc:
@@ -433,16 +474,40 @@ class TandaService:
         if not qid or not qstr:
             log("pey_bad_response", "error", op="create_qr")
             raise TandaError("pey_bad_response", "Respuesta inesperada de Pey", http_status=502)
-        if c.qr_id and c.qr_id != qid:
-            c.past_qr_ids = ([x for x in (c.past_qr_ids or []) if x != c.qr_id] + [c.qr_id])[-10:]
-        c.qr_id, c.qr_created_at, c.charge_unknown_at = qid, self._now(), None
-        self.repo.put_contribution(c, unless_status=CONTRIB_PAID)
+        c = self._record_qr(c, qid)
         self._event(tanda_id, "charge_created", round=round_no, slot=payer.slot)
         log("charge_created", tanda=tanda_id, round=round_no, slot=payer.slot)
         return {"qrId": qid, "qrString": qstr, "qrImage": pf.qr_image(res),
                 "amountMxn": to_pesos(c.expected_cents), "expiresInSeconds": CHARGE_EXPIRATION_SECONDS,
                 "expiresAt": c.qr_created_at + CHARGE_EXPIRATION_SECONDS,
                 "recipientSlot": recipient.slot, "numRef": self.num_ref(t, round_no, payer.slot)}
+
+    def _update_contrib(self, c: Contribution, **fields) -> bool:
+        """Escritura por campos (condicional a que la cuota no esté pagada). Antes se hacía PutItem de la copia leída
+        al inicio: un recordatorio o webhook lento borraba el `qr_id` de un QR creado mientras tanto y ese pago real
+        ya no se podía confirmar (payableId fuera de los QRs de la cuota) ni conciliar."""
+        return self.repo.update_contribution(c.tanda_id, c.round, c.member_id, fields, unless_status=CONTRIB_PAID)
+
+    def _record_qr(self, c: Contribution, qid: str) -> Contribution:
+        """Guarda el QR nuevo moviendo el anterior a past_qr_ids, con control optimista sobre `qr_id`: dos cobros
+        simultáneos no se pierden el QR uno al otro (los dos pueden pagarse)."""
+        for _ in range(5):
+            past = list(c.past_qr_ids or [])
+            if c.qr_id and c.qr_id != qid:
+                past = ([x for x in past if x != c.qr_id] + [c.qr_id])[-10:]
+            fields = {"qr_id": qid, "qr_created_at": self._now(), "charge_unknown_at": None, "past_qr_ids": past}
+            if self.repo.update_contribution(c.tanda_id, c.round, c.member_id, fields, unless_status=CONTRIB_PAID,
+                                             expect={"qr_id": c.qr_id}):
+                for k, val in fields.items():
+                    setattr(c, k, val)
+                return c
+            cur = self.repo.get_contribution(c.tanda_id, c.round, c.member_id)
+            if cur is None or cur.status == CONTRIB_PAID:
+                break
+            c = cur
+        log("charge_record_conflict", "warning", tanda=c.tanda_id, round=c.round)
+        c.qr_id, c.qr_created_at = qid, self._now()
+        return c
 
     def send_push(self, tanda_id: str, round_no: int, member_id: str) -> dict:
         """"Pagar desde este cel": notificación de cobro CoDi (POST /codi/pn) al celular REGISTRADO de `member_id`.
@@ -471,13 +536,13 @@ class TandaService:
             )
         except PeyUnknownOutcome as exc:
             c.push_unknown_at = self._now()
-            self.repo.put_contribution(c, unless_status=CONTRIB_PAID)
+            self._update_contrib(c, push_unknown_at=c.push_unknown_at)
             self._event(tanda_id, "push_unknown_outcome", round=round_no, slot=payer.slot)
             raise pey_error_to_tanda(exc, op="create_push", rejected_code="pey_push_failed") from exc
         except (PeyError, ValueError) as exc:
             raise pey_error_to_tanda(exc, op="create_push", rejected_code="pey_push_failed") from exc
         c.push_sent_at, c.push_unknown_at = self._now(), None
-        self.repo.put_contribution(c, unless_status=CONTRIB_PAID)
+        self._update_contrib(c, push_sent_at=c.push_sent_at, push_unknown_at=None)
         self._event(tanda_id, "push_sent", round=round_no, slot=payer.slot)
         log("push_sent", tanda=tanda_id, round=round_no, slot=payer.slot)
         return {"sent": True, "phoneLast4": payer.phone[-4:], "amountMxn": to_pesos(c.expected_cents),
@@ -514,11 +579,12 @@ class TandaService:
                         try:
                             res = self.pey.get_bank_account(bank_id)
                         except PeyError as exc:
-                            raise TandaError("pey_verify_failed", f"{exc.type}") from exc  # -> 500, Pey reintenta
+                            raise TandaError("pey_verify_failed", "No pudimos confirmar con Pey; intenta en unos minutos.",
+                                             http_status=503, retry_after=30) from exc  # webhook -> 500, Pey reintenta
                         new = pf.bank_status(res, m.bank_status)
                         if new != m.bank_status:
                             m.bank_status = new
-                            self.repo.put_member(m)
+                            self.repo.set_member_bank_status(t.id, m.id, new)
                             self._event(t.id, "bank_account_status", slot=m.slot, status=new)
                         n += 1
         return n
@@ -566,7 +632,7 @@ class TandaService:
             if not self.repo.claim_transaction(tx_id, key) and self.repo.get_tx_key(tx_id) != key:
                 return {"status": "duplicate_other", "transactionId": tx_id}
             c.status, c.paid_cents, c.transaction_id = CONTRIB_MISMATCH, paid_cents, tx_id
-            if self.repo.put_contribution(c, unless_status=CONTRIB_PAID):
+            if self._update_contrib(c, status=c.status, paid_cents=paid_cents, transaction_id=tx_id):
                 self._event(tid, "payment_mismatch", round=rnd, expected=c.expected_cents, got=paid_cents)
             return {"status": "mismatch", "expected": c.expected_cents, "got": paid_cents}
         date_paid = pf.event_date_paid(event)
@@ -579,20 +645,27 @@ class TandaService:
                 tx = self.pey.get_transaction(tx_id)
             except PeyError as exc:
                 log("webhook_verify_failed", "warning", peyStatus=exc.status, peyType=exc.type)
-                raise TandaError("pey_verify_failed", f"{exc.type}") from exc  # -> 500 para que Pey reintente
+                # webhook -> 500 para que Pey reintente; en "cobrar" (conciliación previa) -> 503, no 400
+                raise TandaError("pey_verify_failed", "No pudimos confirmar tu pago con Pey; intenta en unos minutos.",
+                                 http_status=503, retry_after=30) from exc
+            except ValueError:  # id de transacción inválido para la ruta (p.ej. "..")
+                log("webhook_bad_tx_id", "warning")
+                return {"status": "not_confirmed", "transactionId": tx_id}
             if not pf.tx_is_paid(tx) or pf.tx_amount_cents(tx) != c.expected_cents:
                 return {"status": "not_confirmed", "transactionId": tx_id}
-            if not self._tx_matches(tx, tid, rnd, mid, c):
+            # releer: un QR creado mientras esperábamos a Pey también debe contar como de esta cuota
+            if not self._tx_matches(tx, tid, rnd, mid, self.repo.get_contribution(tid, rnd, mid) or c):
                 log("webhook_tx_mismatch", "warning", tanda=tid, round=rnd)
                 return {"status": "not_confirmed", "transactionId": tx_id}
-            date_paid = date_paid or pf.tx_date_paid(tx)
+            date_paid = pf.tx_date_paid(tx) or date_paid  # la API es la fuente de verdad (a tiempo / tarde)
         if not self.repo.claim_transaction(tx_id, key) and self.repo.get_tx_key(tx_id) != key:
             return {"status": "duplicate_other", "transactionId": tx_id}
         paid_at = int(date_paid or self._now())
         c.status, c.transaction_id, c.paid_at, c.paid_cents = CONTRIB_PAID, tx_id, paid_at, paid_cents
         c.tracking_key = pf.event_tracking_key(event)
         c.paid_on_time = paid_at <= self._deadline_ts(self.repo.get_round(tid, rnd), self._tanda(tid))
-        if not self.repo.put_contribution(c, unless_status=CONTRIB_PAID):
+        if not self._update_contrib(c, status=c.status, transaction_id=tx_id, paid_at=paid_at, paid_cents=paid_cents,
+                                    tracking_key=c.tracking_key, paid_on_time=c.paid_on_time):
             # carrera: otro webhook acreditó la cuota entre nuestra lectura y esta escritura
             cur = self.repo.get_contribution(tid, rnd, mid)
             if cur and cur.transaction_id == tx_id:
@@ -688,42 +761,56 @@ class TandaService:
         today = today or datetime.fromtimestamp(self._now(), MX_TZ).date()
         sent = []
         for t in self.repo.list_active_tandas():
-            r = self.repo.get_round(t.id, t.current_round)
-            if not r or r.status != ROUND_COLLECTING:
-                continue
-            if t.mode != "direct" and not self.allow_collector:
-                continue  # nunca cobrar a una cuenta concentradora fuera de pruebas
-            if date.fromisoformat(r.due_date) - today > timedelta(days=1):
-                continue
-            recipient = self.repo.get_member(t.id, r.recipient_member_id)
-            for c in self.repo.list_contributions(t.id, r.number):
-                if c.status == CONTRIB_PAID:
-                    continue
-                if c.last_reminder_at and self._now() - c.last_reminder_at < REMINDER_COOLDOWN_SECONDS:
-                    continue
-                payer = self.repo.get_member(t.id, c.member_id)
-                if t.mode == "direct" and recipient.bank_status != BANK_ACTIVE:
-                    continue
-                try:
-                    res = self._need_pey().create_push(
-                        to_pesos(c.expected_cents), payer.phone,
-                        concept=f"Tanda {t.name} r{r.number}"[:40], expiration=360 * 10,
-                        num_ref=self.num_ref(t, r.number, payer.slot),
-                        bank_account_id=recipient.bank_account_id if t.mode == "direct" else None,
-                        metadata={"tandaId": t.id, "round": r.number, "memberId": c.member_id, "slot": payer.slot, "kind": "recordatorio"},
-                    )
-                except PeyUnknownOutcome:
-                    # pudo haberse enviado: marcamos como enviado para no duplicar la push
-                    res = {}
-                    log("reminder_unknown_outcome", "warning", tanda=t.id, slot=payer.slot)
-                except (PeyError, ValueError) as exc:
-                    log("reminder_failed", "warning", tanda=t.id, slot=payer.slot, peyStatus=getattr(exc, "status", None))
-                    continue  # la push no llega a todos los bancos; el QR sigue disponible
-                c.last_reminder_at = self._now()
-                self.repo.put_contribution(c, unless_status=CONTRIB_PAID)
-                self._event(t.id, "reminder_sent", round=r.number, slot=payer.slot)
-                sent.append({"tanda": t.id, "slot": payer.slot, "codiId": pf.push_codi_id(res)})
+            try:
+                self._remind_tanda(t, today, sent)
+            except Exception as exc:  # noqa: BLE001 - una tanda rota no debe dejar sin recordatorio a las demás
+                log("reminder_tanda_failed", "error", tanda=t.id, errorType=type(exc).__name__)
         return sent
+
+    def _remind_tanda(self, t: Tanda, today: date, sent: list) -> None:
+        r = self.repo.get_round(t.id, t.current_round)
+        if not r or r.status != ROUND_COLLECTING:
+            return
+        if t.mode != "direct" and not self.allow_collector:
+            return  # nunca cobrar a una cuenta concentradora fuera de pruebas
+        if date.fromisoformat(r.due_date) - today > timedelta(days=1):
+            return
+        recipient = self.repo.get_member(t.id, r.recipient_member_id)
+        for c in self.repo.list_contributions(t.id, r.number):
+            if c.status == CONTRIB_PAID:
+                continue
+            if c.last_reminder_at and self._now() - c.last_reminder_at < REMINDER_COOLDOWN_SECONDS:
+                continue
+            # la persona pidió "Pagar desde este cel" hace poco (o quedó en duda): otra push de cobro podría
+            # pagarse dos veces (sin idempotency key en Pey)
+            if c.push_unknown_at and self._now() - c.push_unknown_at < PUSH_UNKNOWN_COOLDOWN_SECONDS:
+                continue
+            if c.push_sent_at and self._now() - c.push_sent_at < PUSH_EXPIRATION_SECONDS:
+                continue
+            payer = self.repo.get_member(t.id, c.member_id)
+            if not payer or not recipient:
+                continue
+            if t.mode == "direct" and recipient.bank_status != BANK_ACTIVE:
+                continue
+            try:
+                res = self._need_pey().create_push(
+                    to_pesos(c.expected_cents), payer.phone,
+                    concept=f"Tanda {t.name} r{r.number}"[:40], expiration=360 * 10,
+                    num_ref=self.num_ref(t, r.number, payer.slot),
+                    bank_account_id=recipient.bank_account_id if t.mode == "direct" else None,
+                    metadata={"tandaId": t.id, "round": r.number, "memberId": c.member_id, "slot": payer.slot, "kind": "recordatorio"},
+                )
+            except PeyUnknownOutcome:
+                # pudo haberse enviado: marcamos como enviado para no duplicar la push
+                res = {}
+                log("reminder_unknown_outcome", "warning", tanda=t.id, slot=payer.slot)
+            except (PeyError, ValueError) as exc:
+                log("reminder_failed", "warning", tanda=t.id, slot=payer.slot, peyStatus=getattr(exc, "status", None))
+                continue  # la push no llega a todos los bancos; el QR sigue disponible
+            c.last_reminder_at = self._now()
+            self._update_contrib(c, last_reminder_at=c.last_reminder_at)
+            self._event(t.id, "reminder_sent", round=r.number, slot=payer.slot)
+            sent.append({"tanda": t.id, "slot": payer.slot, "codiId": pf.push_codi_id(res)})
 
     def _reconcile_contribution(self, tanda_id: str, round_no: int, c: Contribution) -> bool:
         """Busca por GET una transacción pagada del QR de la contribución y la aplica. Devuelve True si quedó pagada."""

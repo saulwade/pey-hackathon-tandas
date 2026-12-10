@@ -146,7 +146,7 @@ teléfonos ni CLABEs.
 33
 00:02:18,921 --> 00:02:25,373
 Desplegado en AWS con CDK, y con
-cuatrocientas cuarenta y siete pruebas en
+seiscientas veinte pruebas en
 
 34
 00:02:25,423 --> 00:02:25,900

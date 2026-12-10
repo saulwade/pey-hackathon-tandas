@@ -24,8 +24,8 @@ Resultado al 7 dic 2026 (con placeholders todavía):
 
 ```
 archivo                      palabras  código  límite  estado
-descripcion.md                    481       0     500  OK
-instrucciones-prueba.md           918      14    1000  OK
+descripcion.md                    491       0     500  OK
+instrucciones-prueba.md           978      14    1000  OK
 componentes-previos.md            337       0       -  OK
 integrantes.md                     65       0       -  OK
 ```

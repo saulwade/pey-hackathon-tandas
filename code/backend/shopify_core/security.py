@@ -21,6 +21,7 @@ from typing import Optional
 SHOP_DOMAIN_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}\.myshopify\.com$")
 JWT_LEEWAY_SECONDS = 10
 PAY_TOKEN_LEN = 32  # hex (128 bits)
+_PAY_TOKEN_RE = re.compile(r"^[0-9a-f]{%d}\Z" % PAY_TOKEN_LEN)  # no ASCII -> compare_digest(str) lanzaba TypeError (500)
 
 
 class ShopifyAuthError(Exception):
@@ -145,6 +146,6 @@ def pay_token(secret: str, shop: str, order_id: str) -> str:
 
 
 def check_pay_token(secret: str, shop: str, order_id: str, token) -> None:
-    if not secret_usable(secret) or not isinstance(token, str) or len(token) != PAY_TOKEN_LEN \
-            or not hmac.compare_digest(token, pay_token(secret, shop, order_id)):
+    if not secret_usable(secret) or not isinstance(token, str) or not _PAY_TOKEN_RE.match(token) \
+            or not hmac.compare_digest(token.encode(), pay_token(secret, shop, order_id).encode()):
         raise ShopifyAuthError("bad_pay_token")

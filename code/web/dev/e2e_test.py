@@ -27,7 +27,7 @@ from playwright.sync_api import expect, sync_playwright
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent.parent
-SHOTS = ROOT / "docs" / "screenshots"
+SHOTS = ROOT / "docs" / "screenshots"  # se puede cambiar con --shots DIR
 
 
 def clabe(prefix17: str) -> str:
@@ -41,6 +41,9 @@ PEOPLE = [  # datos ficticios de prueba
     {"name": "Ana Gómez", "phone": "5512345602", "clabe": clabe("07218000123456789")},
     {"name": "Beto Ramírez", "phone": "5512345603", "clabe": clabe("13818000987654321")},
 ]
+
+
+MOBILE = (390, 844)  # --mobile 375x812 para probar celulares chicos
 
 
 def free_port() -> int:
@@ -75,7 +78,7 @@ class Run:
         self.browser, self.base, self.kind = browser, base, kind
         self.errors: list[str] = []
         if kind == "mobile":
-            self.ctx_args = dict(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True, locale="es-MX")
+            self.ctx_args = dict(viewport={"width": MOBILE[0], "height": MOBILE[1]}, device_scale_factor=2, is_mobile=True, has_touch=True, locale="es-MX")
         else:
             self.ctx_args = dict(viewport={"width": 1280, "height": 860}, device_scale_factor=1, locale="es-MX")
 
@@ -96,7 +99,7 @@ class Run:
         page.screenshot(path=str(path), full_page=full)
         if full and self.kind == "mobile":
             page.evaluate("document.querySelectorAll('.actionbar').forEach(a => a.style.position = '')")
-        print("  captura", path.relative_to(ROOT))
+        print("  captura", path)
         return path
 
     def join(self, page, person, *, shoot_errors=False):
@@ -193,7 +196,7 @@ class Run:
         if shoot:
             self.shot(page, f"0{6 if n == 1 else 8}-pagar-qr")
         if qr_check:
-            qp = SHOTS.parent / ".qr-check.png"
+            qp = SHOTS / ".qr-check.png"
             page.locator(".qrbox").screenshot(path=str(qp))
             txt = try_decode_qr(qp)
             qp.unlink(missing_ok=True)
@@ -344,7 +347,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--headed", action="store_true")
     ap.add_argument("--only", choices=("mobile", "desktop"))
+    ap.add_argument("--shots", help="carpeta para las capturas (default docs/screenshots)")
+    ap.add_argument("--mobile", default="390x844", help="viewport móvil ANCHOxALTO (p.ej. 375x812)")
     args = ap.parse_args()
+    global SHOTS, MOBILE
+    if args.shots:
+        SHOTS = Path(args.shots).resolve()
+    MOBILE = tuple(int(x) for x in args.mobile.lower().split("x"))
     SHOTS.mkdir(parents=True, exist_ok=True)
     port = free_port()
     srv = subprocess.Popen([sys.executable, str(HERE / "mock_server.py"), "--port", str(port), "--autopay", "3"],

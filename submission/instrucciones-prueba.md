@@ -84,7 +84,7 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
-Resultado esperado: **547 passed**. Cubren validación de CLABE, firma de webhooks (cuerpo alterado, timestamp vencido), idempotencia, montos distintos, confirmación con la API, conciliación, recordatorios, handlers HTTP y 47 casos adversarios de la revisión de seguridad.
+Resultado esperado: **620 passed**. Cubren validación de CLABE, firma de webhooks (cuerpo alterado, timestamp vencido), idempotencia, montos distintos, confirmación con la API, conciliación, recordatorios, handlers HTTP y más de 100 casos adversarios (carreras, pagos duplicados o vencidos, Unicode, firmas).
 
 Infraestructura (opcional, sin desplegar): `cd code/backend/infra && cdk synth` genera la plantilla (API Gateway, Lambdas, DynamoDB, Secrets Manager, CloudFront, WAF y la regla programada) sin cuenta AWS.
 
