@@ -70,7 +70,8 @@ Si una cuota está vencida o por vencer, una tarea programada envía un **push C
 Mismo stack (AWS CDK, Lambda en Python, API Gateway, DynamoDB) con un módulo de **órdenes** (`/orders`): QR CoDi por pedido, webhook firmado, `GET /transaction`, expiración y conciliación.
 
 - **WordPress / WooCommerce**: plugin en `code/bounty-woocommerce/` (zip instalable). Al pagar el pedido aparece el QR CoDi y el pedido pasa a pagado al confirmarse el cobro.
-- **Shopify**: app que muestra el QR CoDi en la página de gracias y marca el pedido como pagado.
+- **Shopify**: app que muestra el QR CoDi en la página de gracias y marca el pedido como pagado (pedido real de $0.10 pagado el 9 dic). La extensión se publica con Shopify CLI; el backend, con CDK.
+- Entregable de cada bounty: el plugin y la app, respectivamente. El backend compartido se ofrece con licencia de uso, no se cede dos veces.
 
 ## 7. Cómo correr las pruebas
 

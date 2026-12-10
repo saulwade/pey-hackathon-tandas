@@ -1,5 +1,4 @@
-<!-- NOTA PARA SAUL: el único [CONFIRMAR] depende de quiénes sean los integrantes finales.
-Si usaste un editor de video con plantillas, música o recursos de terceros, agrégalo a la tabla. -->
+<!-- NOTA PARA SAUL: si usaste un editor de video con plantillas, música o recursos de terceros, agrégalo a la tabla. -->
 
 # Declaración de componentes previos · Tanda Clara
 

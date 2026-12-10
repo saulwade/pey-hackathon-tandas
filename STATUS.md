@@ -42,9 +42,9 @@
 3. ~~Integrantes~~ hecho: equipo de 1 (Saul Sharif Wade Silva) en entrega, deck y motion. Solo confirma "mayor de 18" en `submission/integrantes.md`.
 4. ✅ ~~**Shopify:** pago real~~ (hecho 9 dic). Queda arreglar que el bloque muestre el QR (token "expired").
 5. ✅ ~~**Tienda WordPress:** pagar desde tu app bancaria un QR de $0.10 de https://d2zs3p9aqz129r.cloudfront.net/tienda.html (Café de olla) y confirmar que cambia a "¡Pago recibido!".~~ (hecho 7 dic)
-6. **Jueves 10 en la noche:** tanda real con 3 celulares (QR y "Pagar desde este cel") y grabación. Antes súbele el tope: `make deploy MAX_AMOUNT=50` (o el monto de la cuota de prueba).
+6. **Jueves 10 en la noche:** tanda real con 3 celulares (QR y "Pagar desde este cel") y grabación. Cuota de prueba de **$1** para no cambiar el tope (`max_amount=1`, lo que prometen las instrucciones). Tapar en el video CLABE, teléfono, saldo y titular de las apps bancarias (Reglas §16). Confirmar antes en portal.pey.mx que las CLABEs estén ACTIVE.
 7. **Viernes:** voz en off (`video/guion-voz.md`), llenar los `[CONFIRMAR…]` de `submission/` (liga, tiempo, banco del push, URL del video) y correr `python3 submission/count_words.py`.
-8. **Enviar el viernes** (cierre oficial ampliado: **mar 15 dic 23:59 CDMX**; resultados 19 dic).
+8. **Enviar en cuanto estén video y [CONFIRMAR]** (cierre oficial ampliado: **mar 15 dic 23:59 CDMX**; resultados 19 dic).
 9. Preguntas al organizador (opcional): `submission/preguntas-organizador.md`.
 
 ## Pendientes técnicos conocidos (no bloquean)
