@@ -304,10 +304,18 @@ def test_token_vencido_registra_desfase_y_consulta_no_pide_customer(shopify, fak
     assert "customer" not in A.Q_ORDER  # requiere read_customers: la app no lo pide
     call(hook_event(rest_payload()))
     capsys.readouterr()
-    old = sec.sign_session_token(CSECRET, {"dest": SHOP, "aud": CID, "exp": time.time() - 120, "iat": time.time() - 180})
+    # Shopify reusa tokens con exp vencido: se aceptan si se emitieron hace < 24 h (firma/aud/dest igual se exigen)
+    reused = sec.sign_session_token(CSECRET, {"dest": SHOP, "aud": CID, "exp": time.time() - 900, "iat": time.time() - 1200})
+    assert call(pay_req(token=reused))[0] == 200
+    assert call(pay_req(token=reused, conf="NOPE"))[0] == 401
+    old = sec.sign_session_token(CSECRET, {"dest": SHOP, "aud": CID, "exp": time.time() - 90000, "iat": time.time() - 90300})
     assert call(pay_req(token=old))[0] == 401
+    futuro = sec.sign_session_token(CSECRET, {"dest": SHOP, "aud": CID, "exp": time.time() + 9000, "iat": time.time() + 3600})
+    assert call(pay_req(token=futuro))[0] == 401
+    sin_iat = sec.sign_session_token(CSECRET, {"dest": SHOP, "aud": CID, "exp": time.time() + 60})
+    assert call(pay_req(token=sin_iat))[0] == 401
     out = capsys.readouterr().out
-    assert '"reason": "expired"' in out and '"since_exp": 1' in out and CSECRET not in out
+    assert '"reason": "expired"' in out and '"since_exp": 8999' in out and CSECRET not in out
 
 
 def test_webhook_tardio_extension_consulta_admin_api(shopify, fake):

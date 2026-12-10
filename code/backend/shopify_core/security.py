@@ -88,7 +88,8 @@ def token_time_skew(token: str, now: Optional[float] = None) -> dict:
         return {}
 
 
-def verify_session_token(token: str, *, secret: str, client_id: str, shop: str, now: Optional[float] = None) -> dict:
+def verify_session_token(token: str, *, secret: str, client_id: str, shop: str, now: Optional[float] = None,
+                         max_age: Optional[float] = None) -> dict:
     """Verifica firma HS256, alg, exp/nbf (con margen de reloj), aud == client id y dest == tienda configurada.
     Devuelve los claims. Lanza ShopifyAuthError ante cualquier falla."""
     if not secret_usable(secret) or not client_id:
@@ -111,8 +112,20 @@ def verify_session_token(token: str, *, secret: str, client_id: str, shop: str, 
         exp, nbf = float(claims["exp"]), float(claims.get("nbf", claims.get("iat", 0)))
     except (KeyError, TypeError, ValueError) as exc:
         raise ShopifyAuthError("bad_token") from exc
-    if now > exp + JWT_LEEWAY_SECONDS or now + JWT_LEEWAY_SECONDS < nbf:
+    if now + JWT_LEEWAY_SECONDS < nbf:
         raise ShopifyAuthError("expired")
+    if max_age is None:
+        if now > exp + JWT_LEEWAY_SECONDS:
+            raise ShopifyAuthError("expired")
+    else:
+        # Checkout UI: Shopify reusa el mismo token ya vencido (visto en producción, 9 dic: iat de hace 15-20 min).
+        # Se acepta mientras su emisión (iat/nbf) tenga menos de max_age; firma, aud y dest se exigen igual.
+        try:
+            issued = float(claims.get("iat", claims.get("nbf")))
+        except (TypeError, ValueError) as exc:
+            raise ShopifyAuthError("bad_token") from exc
+        if now - issued > max_age or issued > now + JWT_LEEWAY_SECONDS:
+            raise ShopifyAuthError("expired")
     aud = claims.get("aud")
     if (aud if isinstance(aud, str) else None) != client_id and not (isinstance(aud, list) and client_id in aud):
         raise ShopifyAuthError("bad_audience")

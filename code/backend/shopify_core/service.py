@@ -35,6 +35,7 @@ from .security import ShopifyAuthError, check_pay_token, pay_token, token_time_s
 
 MAX_MARK_ATTEMPTS = 8
 SYNC_STALE_SECONDS = 60
+CHECKOUT_TOKEN_MAX_AGE = 24 * 3600  # ver verify_session_token(max_age=...)
 _GID_RE = re.compile(r"^(?:gid://shopify/Order/)?([0-9]{1,20})$")
 
 
@@ -257,7 +258,7 @@ class ShopifyService:
             return oid, rec
         try:
             verify_session_token(session_token, secret=self.cfg.client_secret, client_id=self.cfg.client_id,
-                                 shop=self.cfg.shop, now=self.clock())
+                                 shop=self.cfg.shop, now=self.clock(), max_age=CHECKOUT_TOKEN_MAX_AGE)
         except ShopifyAuthError as exc:
             skew = token_time_skew(session_token, self.clock()) if str(exc) == "expired" else {}
             log("shopify_auth_denied", "warning", reason=str(exc), **{f"since_{k}": v for k, v in skew.items()})
