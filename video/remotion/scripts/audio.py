@@ -157,7 +157,12 @@ def clap():
     return out
 
 
-def music(seconds, bpm):
+def pluck(f, dur=0.35):
+    x = t(dur)
+    return (np.sin(2 * np.pi * f * x) + 0.4 * np.sin(2 * np.pi * 2 * f * x) + 0.15 * np.sin(2 * np.pi * 3 * f * x)) * env(len(x), 0.002, 0.12, 4)
+
+
+def music(seconds, bpm, drop=0.0):
     beat = 60 / bpm; n = int(seconds * SR); L = np.zeros(n); R = np.zeros(n)
     # Do mayor luminoso: Cmaj9 – Am9 – Fmaj9 – G6 (un acorde por compás de 4 tiempos)
     prog = [[48, 55, 59, 62, 64], [45, 52, 55, 59, 60], [41, 48, 52, 55, 57], [43, 50, 55, 59, 64]]
@@ -173,7 +178,8 @@ def music(seconds, bpm):
     nb = int(seconds / beat)
     for b in range(nb):
         s = int(b * beat * SR)
-        if b >= 2:  # entra el ritmo después de 2 tiempos
+        tb = b * beat
+        if tb >= max(drop, 2 * beat) and tb < seconds - 1.6:  # entra el ritmo en el drop
             L[s:s + len(k)] += k[: n - s]; R[s:s + len(k)] += k[: n - s]
             if b % 2 == 1:
                 L[s:s + len(c)] += c[: n - s] * 0.9; R[s:s + len(c)] += c[: n - s]
@@ -181,17 +187,28 @@ def music(seconds, bpm):
             hs = int((b + off) * beat * SR)
             if hs + len(h) < n and b >= 1:
                 L[hs:hs + len(h)] += h * pan; R[hs:hs + len(h)] += h * (2 - pan)
+    # melodía de plucks (arpegio del acorde) a corcheas después del drop
+    if drop:
+        step = beat / 2; k = 0; tt = drop
+        while tt < seconds - 2.0:
+            bar_i = int(tt // bar) % 4; notes = prog[bar_i][1:] + [prog[bar_i][2] + 12]
+            pat = [0, 2, 1, 3, 2, 4, 1, 3]
+            m = notes[pat[k % 8] % len(notes)] + 12
+            pl = pluck(note_hz(m)) * 0.07; s0 = int(tt * SR); e = min(n, s0 + len(pl))
+            pan = 0.7 if k % 2 else 1.3
+            L[s0:e] += pl[: e - s0] * pan; R[s0:e] += pl[: e - s0] * (2 - pan)
+            tt += step; k += 1
     fade = np.minimum(1, np.minimum(np.arange(n) / (0.4 * SR), (n - np.arange(n)) / (0.6 * SR)))
     return np.stack([L * fade, R * fade], axis=1)
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("--seconds", type=float, default=10); ap.add_argument("--bpm", type=float, default=120)
+    ap = argparse.ArgumentParser(); ap.add_argument("--seconds", type=float, default=10); ap.add_argument("--bpm", type=float, default=120); ap.add_argument("--drop", type=float, default=0); ap.add_argument("--out", default="bed")
     a = ap.parse_args()
     sfx = ROOT / "public" / "sfx"
     save(sfx / "whoosh.wav", whoosh()); save(sfx / "whoosh-short.wav", whoosh(0.35, 0.5))
     save(sfx / "pop.wav", pop()); save(sfx / "pop-hi.wav", pop(1400, 0.1)); save(sfx / "tap.wav", tap())
     save(sfx / "tick.wav", tick(), 0.5); save(sfx / "chime.wav", chime()); save(sfx / "sparkle.wav", sparkle(), 0.6)
     save(sfx / "notify.wav", notify()); save(sfx / "impact.wav", impact()); save(sfx / "riser.wav", riser())
-    save(ROOT / "public" / "music" / "bed.wav", music(a.seconds, a.bpm), 0.8)
+    save(ROOT / "public" / "music" / f"{a.out}.wav", music(a.seconds, a.bpm, a.drop), 0.8)
     print("listo:", sorted(p.name for p in sfx.iterdir()), "+ music/bed.wav")

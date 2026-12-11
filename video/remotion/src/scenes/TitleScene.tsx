@@ -33,6 +33,7 @@ export const TitleScene: React.FC = () => {
             Tanda <span style={{ fontWeight: 900, color: C.brand }}>Clara</span>
           </div>
           <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: 5, color: C.ink3 }}>CODI · SIN CUSTODIA</div>
+          <div style={{ fontSize: 24, fontWeight: 700, color: C.ink2, marginTop: 6, opacity: io(f, [TITLE.logo + 16, TITLE.logo + 28], [0, 1]) }}>Pruébala: d2zs3p9aqz129r.cloudfront.net</div>
         </div>
       </div>
 

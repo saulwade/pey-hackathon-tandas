@@ -10,3 +10,8 @@ Aquí solo se guardan las fuentes. Para trabajar desde cero:
 
 Luego se normaliza el audio a −14 LUFS con `loudnorm` en dos pasadas (ver docs/16-motion-plan.md).
 Plan, decisiones y referencias: `docs/16-motion-plan.md`, `video/referencias/`.
+
+Motion completo (48.6 s):
+
+    python3 scripts/audio.py --seconds 48.6 --bpm 120 --drop 13.6 --out main
+    npx remotion render Motion out/motion-raw.mp4 --codec=h264 --crf=18
