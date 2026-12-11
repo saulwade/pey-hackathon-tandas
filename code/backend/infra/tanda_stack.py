@@ -329,6 +329,9 @@ class TandaStack(cdk.Stack):
                 ] + ([s3deploy.Source.data("tienda.html", tienda_redirect_html(TIENDA_URL_FILE.read_text().strip()))]
                      if TIENDA_URL_FILE.exists() else []),
                 memory_limit=256,
+                # sin esto el navegador cachea app.js/styles.css por heurística y muestra versiones viejas tras un deploy;
+                # no-cache = siempre revalida con ETag (304 si no cambió), así que sigue siendo barato
+                cache_control=[s3deploy.CacheControl.no_cache()],
             )
             cdk.CfnOutput(self, "WebUrl", value=f"https://{dist.distribution_domain_name}")
 
