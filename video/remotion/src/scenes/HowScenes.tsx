@@ -8,7 +8,7 @@ import { C, FONT, io, pop } from "../theme";
 const type = (text: string, f: number, start: number, cps = 1.2) => text.slice(0, Math.max(0, Math.floor((f - start) * cps)));
 
 /* ───────── 1. Crea y comparte ───────── */
-export const CREATE = { fields: [8, 22, 28, 34], ...INVITE };
+export const CREATE = { fields: [8, 15, 22, 30], ...INVITE };
 export const CreateScene: React.FC = () => {
   const f = useCurrentFrame();
   const created = f >= CREATE.tap + 4;
@@ -31,7 +31,7 @@ export const CreateScene: React.FC = () => {
           Y mandas la liga por WhatsApp.
         </div>
       </div>
-      <Phone style={{ left: 820, top: 98, scale: "1" }}>
+      <Phone style={{ left: 820, top: 98, transform: `perspective(2200px) rotateY(${io(f, [0, 128], [-24, -4])}deg) rotateX(${io(f, [0, 128], [8, 2])}deg)` }}>
         <AppHeader />
         <div style={{ margin: "24px 22px 0", background: C.surface, borderRadius: 26, padding: "24px 22px", boxShadow: "0 6px 18px rgba(30,27,24,.06)" }}>
           <div style={{ fontSize: 28, fontWeight: 900, letterSpacing: -0.5, marginBottom: 14 }}>{created ? "¡Tanda creada! 🎉" : "Nueva tanda"}</div>
@@ -55,7 +55,7 @@ export const CreateScene: React.FC = () => {
 };
 
 /* ───────── 2. Cada quien paga ───────── */
-export const PAYMANY = { paid: [40, 56, 72] };
+export const PAYMANY = { paid: [30, 45, 60] };
 export const PayManyScene: React.FC = () => {
   const f = useCurrentFrame();
   const people = ["Ana", "Beto", "Caro"];
@@ -81,7 +81,7 @@ export const PayManyScene: React.FC = () => {
 };
 
 /* ───────── 3. Directo a quien recibe ───────── */
-export const FLOW = { draw: 10, coins: [26, 34, 42], arrive: [56, 64, 72], line2: 80 };
+export const FLOW = { draw: 6, coins: [30, 45, 60], arrive: [60, 75, 90], line2: 100 };
 export const FlowScene: React.FC = () => {
   const f = useCurrentFrame();
   const from = [
@@ -155,7 +155,7 @@ export const FlowScene: React.FC = () => {
 };
 
 /* ───────── Tiendas ───────── */
-export const STORES = { cards: [14, 22], paid: [52, 62] };
+export const STORES = { cards: [8, 15], paid: [45, 60] };
 export const StoresScene: React.FC = () => {
   const f = useCurrentFrame();
   const shops = [

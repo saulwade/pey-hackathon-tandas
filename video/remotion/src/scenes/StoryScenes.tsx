@@ -91,7 +91,7 @@ export const StatScene: React.FC = () => {
 };
 
 /* ───────── Revelación de marca ───────── */
-export const REVEAL = { logo: 4, name: 22, tag: 38 };
+export const REVEAL = { logo: 0, name: 15, tag: 30 };
 export const RevealScene: React.FC = () => {
   const f = useCurrentFrame();
   const lp = pop(f, REVEAL.logo, 20);
@@ -115,7 +115,7 @@ export const RevealScene: React.FC = () => {
 };
 
 /* ───────── Pruebas de confianza ───────── */
-export const PROOF = { cards: [14, 22, 30, 38] };
+export const PROOF = { cards: [15, 23, 30, 38] };
 const PROOFS = [
   { icon: "🔏", title: "Webhook firmado", sub: "Pey avisa; verificamos la firma y confirmamos con su API." },
   { icon: "🧾", title: "Clave de rastreo", sub: "Cada cuota pagada queda con su comprobante SPEI." },
@@ -127,8 +127,8 @@ export const ProofScene: React.FC = () => {
   return (
     <AbsoluteFill>
       <div style={{ position: "absolute", left: 170, top: 130 }}>
-        <Words text="Con evidencia," frame={f} start={2} size={96} />
-        <Words text="no con capturas." frame={f} start={8} size={96} highlight={["evidencia,", "capturas."]} />
+        <Words text="Cada pago," frame={f} start={2} size={96} />
+        <Words text="comprobado." frame={f} start={8} size={96} highlight={["comprobado."]} />
       </div>
       <div style={{ position: "absolute", left: 170, top: 420, display: "grid", gridTemplateColumns: "760px 760px", gap: 40 }}>
         {PROOFS.map((p, i) => {
@@ -150,7 +150,7 @@ export const ProofScene: React.FC = () => {
 };
 
 /* ───────── Invitar: la liga llega a los demás ───────── */
-export const INVITE = { tap: 40, fly: 48, land: [70, 78, 86, 94] };
+export const INVITE = { tap: 45, fly: 50, land: [60, 68, 75, 83] };
 export const InviteFriends: React.FC<{ f: number }> = ({ f }) => {
   const names = ["Ana", "Beto", "Caro", "Dani"];
   const colors = [C.jade, "#1F4FB8", "#C9711C", "#6B3FA0"];

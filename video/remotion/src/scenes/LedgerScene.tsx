@@ -3,7 +3,7 @@ import { AppHeader, Phone } from "../components/Phone";
 import { Confetti, Words } from "../components/Bits";
 import { C, FONT, io, pop } from "../theme";
 
-export const LEDGER = { rows: [18, 38, 58], complete: 70, toast: 58 };
+export const LEDGER = { rows: [15, 30, 45], complete: 60, toast: 45 };
 const PEOPLE = ["Ana G.", "Beto R.", "Caro M."];
 
 /** Escena 2: el libro de la ronda se va llenando en vivo hasta "¡Ronda completa!". */
@@ -16,7 +16,7 @@ export const LedgerScene: React.FC = () => {
   const camera = io(f, [0, 115], [1.04, 1], (x) => x);
   return (
     <AbsoluteFill style={{ scale: String(camera) }}>
-      <Phone style={{ left: 250, top: 98 }}>
+      <Phone style={{ left: 250, top: 98, transform: `perspective(2200px) rotateY(${io(f, [0, 128], [26, 8])}deg) rotateX(${io(f, [0, 128], [8, 2])}deg)` }}>
         <AppHeader />
         <div style={{ margin: "24px 22px 0", background: C.surface, borderRadius: 26, padding: "22px 20px", boxShadow: "0 6px 18px rgba(30,27,24,.06)" }}>
           <div style={{ fontSize: 26, fontWeight: 900, letterSpacing: -0.4 }}>Cuotas de la ronda 1</div>

@@ -3,7 +3,7 @@ import { AppHeader, Phone } from "../components/Phone";
 import { FakeQR, SuccessCheck, Words } from "../components/Bits";
 import { C, FONT, io, pop } from "../theme";
 
-export const PAY = { scanStart: 20, scanEnd: 50, paid: 56 };
+export const PAY = { scanStart: 30, scanEnd: 56, paid: 60 };
 
 /** Escena 1 (gancho): la cuota se paga con CoDi y la pantalla se pone verde. */
 export const PayScene: React.FC = () => {
@@ -28,7 +28,7 @@ export const PayScene: React.FC = () => {
       </div>
 
       {/* celular */}
-      <Phone style={{ left: 1240, top: 98, translate: `0 ${(1 - enter) * 140}px`, rotate: `${-3 + enter * 1.5}deg`, opacity: enter }}>
+      <Phone style={{ left: 1240, top: 98, translate: `0 ${(1 - enter) * 140}px`, opacity: enter, transform: `perspective(2200px) rotateY(${io(f, [0, 120], [-32, -6])}deg) rotateX(${io(f, [0, 120], [10, 2])}deg)` }}>
         <AppHeader />
         <div style={{ margin: "26px 22px 0", background: C.surface, borderRadius: 26, padding: "26px 22px", boxShadow: "0 6px 18px rgba(30,27,24,.06)", textAlign: "center" }}>
           <div style={{ fontSize: 15, fontWeight: 800, letterSpacing: 3, color: C.brand }}>TU CUOTA CODI</div>

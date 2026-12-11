@@ -3,7 +3,7 @@ import { Logo } from "../components/Phone";
 import { Words } from "../components/Bits";
 import { C, FONT, io, pop } from "../theme";
 
-export const TITLE = { line1: 6, underline: 18, line2: 28, logo: 64 };
+export const TITLE = { line1: 4, underline: 18, line2: 30, logo: 60 };
 
 /** Escena 3: promesa + logotipo. */
 export const TitleScene: React.FC = () => {

@@ -118,16 +118,18 @@ export const Words: React.FC<{
   weight?: number;
   stagger?: number;
   highlight?: string[];
-}> = ({ text, frame, start, size, color = C.ink, weight = 900, stagger = 3, highlight = [] }) => (
+}> = ({ text, frame, start, size, color = C.ink, weight = 800, stagger = 3, highlight = [] }) => (
   <div style={{ fontFamily: FONT, fontSize: size, fontWeight: weight, color, letterSpacing: -size * 0.025, lineHeight: 1.04, display: "flex", flexWrap: "wrap", gap: `0 ${size * 0.26}px` }}>
     {text.split(" ").map((w, i) => {
       const s0 = start + i * stagger;
       return (
-        <span key={i} style={{ display: "inline-block", overflow: "hidden", paddingBottom: size * 0.08 }}>
+        <span key={i} style={{ display: "inline-block", paddingBottom: size * 0.08 }}>
           <span
             style={{
               display: "inline-block",
-              translate: `0 ${io(frame, [s0, s0 + 14], [size * 1.05, 0])}px`,
+              translate: `0 ${io(frame, [s0, s0 + 14], [size * 0.7, 0])}px`,
+              filter: `blur(${io(frame, [s0, s0 + 12], [size * 0.12, 0])}px)`,
+              opacity: io(frame, [s0, s0 + 8], [0, 1]),
               color: highlight.includes(w) ? C.brand : undefined,
             }}
           >

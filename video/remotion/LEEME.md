@@ -15,3 +15,8 @@ Motion completo (48.6 s):
 
     python3 scripts/audio.py --seconds 48.6 --bpm 120 --drop 13.6 --out main
     npx remotion render Motion out/motion-raw.mp4 --codec=h264 --crf=18
+
+Motion v2 (52 s, todo en la rejilla de 120 BPM):
+
+    python3 scripts/music_v2.py   # música compuesta con el mismo mapa de compases que src/Main.tsx
+    npx remotion render Motion out/motion2-raw.mp4 --codec=h264 --crf=18
