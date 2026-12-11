@@ -73,12 +73,20 @@ def tx_amount_cents(tx: dict) -> Optional[int]:
         return None
 
 
+_MS_THRESHOLD = 10 ** 11  # en segundos sería el año 5138: es un timestamp en milisegundos
+
+
 def tx_date_paid(tx: dict) -> Optional[int]:
+    """Unix en SEGUNDOS. El webhook documenta segundos; GET /transaction solo dice "Unix timestamp" (pregunta A7):
+    si llegara en milisegundos, sin esto todos los pagos saldrían "tarde" en el libro público."""
     v = _first(tx, "datePaid")
     try:
-        return int(v) if v is not None else None
-    except (TypeError, ValueError):
+        n = int(v) if v is not None else None
+    except (TypeError, ValueError, OverflowError):
         return None
+    if n is not None and n > _MS_THRESHOLD:
+        n //= 1000
+    return n
 
 
 def tx_external_metadata(tx: dict) -> dict:

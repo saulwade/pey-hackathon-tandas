@@ -17,7 +17,7 @@ from .clabe import is_valid_clabe
 
 MIN_CONTRIBUTION_CENTS = 1            # $0.01: las pruebas reales con Pey se hacen con un centavo
 MAX_CONTRIBUTION_CENTS = 5_000_000    # $50,000.00 por cuota (el tope operativo real lo pone PEY_MAX_AMOUNT_MXN)
-MIN_MEMBERS, MAX_MEMBERS = 3, 30
+MIN_MEMBERS, MAX_MEMBERS = 2, 30
 NAME_MIN, NAME_MAX = 2, 60
 NOTE_MAX = 300
 # Los nombres son PÚBLICOS (ledger, eventos, concepto del cobro): no deben poder cargar un celular ni una CLABE.

@@ -154,11 +154,25 @@ class TandaService:
         # CLABEs cuya cuenta ya está ACTIVA y conectada a la API key en portal.pey.mx (p. ej. la cuenta de prueba
         # que Pey da a cada equipo). Pey no deja usarlas por id desde la API (GET/QR → 404), pero un cobro sin
         # bankAccountId liquida justo en esa cuenta. Así quien recibe con esa CLABE no espera 5 días hábiles.
-        self.api_key_account_clabes = frozenset(c for c in api_key_account_clabes if isinstance(c, str) and len(c) == 18 and c.isdigit())
+        self.api_key_account_clabes = self._clean_key_clabes(api_key_account_clabes)
         self.pey = pey
         self.clock = clock
         self.new_id = id_factory
         self.verify_with_api = verify_with_api
+
+    @staticmethod
+    def _clean_key_clabes(values) -> frozenset:
+        """Normaliza como al unirse (espacios/guiones fuera, dígito verificador). Antes "0121 8001..." o una CLABE con
+        guiones en API_KEY_ACCOUNT_CLABES se descartaba en silencio y esa persona quedaba PENDING días."""
+        out, dropped = set(), 0
+        for c in values or ():
+            try:
+                out.add(v.clabe(c))
+            except v.ValidationError:
+                dropped += 1
+        if dropped:
+            log("api_key_clabe_ignored", "warning", count=dropped)  # sin la CLABE (dato sensible)
+        return frozenset(out)
 
     # ------------------------------------------------------------------ util
     def _now(self) -> int:
@@ -794,6 +808,9 @@ class TandaService:
             if c.push_unknown_at and self._now() - c.push_unknown_at < PUSH_UNKNOWN_COOLDOWN_SECONDS:
                 continue
             if c.push_sent_at and self._now() - c.push_sent_at < PUSH_EXPIRATION_SECONDS:
+                continue
+            # tiene un QR vigente (lo está pagando ahora): una push encima podía pagarse además del QR (doble cobro)
+            if c.qr_id and c.qr_created_at and self._now() - c.qr_created_at < CHARGE_EXPIRATION_SECONDS:
                 continue
             payer = self.repo.get_member(t.id, c.member_id)
             if not payer or not recipient:

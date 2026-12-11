@@ -40,7 +40,7 @@ GOOD = {"name": "Tanda del Trabajo", "contributionMxn": 500, "frequency": "weekl
     ("contributionMxn", 50000.01, "bad_amount"), ("contributionMxn", "NaN", "bad_amount"), ("contributionMxn", "Infinity", "bad_amount"),
     ("contributionMxn", [1], "bad_amount"),
     ("frequency", "daily", "bad_frequency"), ("frequency", None, "bad_frequency"),
-    ("maxMembers", 2, "bad_max_members"), ("maxMembers", 31, "bad_max_members"), ("maxMembers", "x", "bad_max_members"),
+    ("maxMembers", 1, "bad_max_members"), ("maxMembers", 31, "bad_max_members"), ("maxMembers", "x", "bad_max_members"),
     ("maxMembers", 3.5, "bad_max_members"), ("maxMembers", True, "bad_max_members"), ("maxMembers", None, "bad_max_members"),
     ("mode", "otro", "bad_mode"),
 ])

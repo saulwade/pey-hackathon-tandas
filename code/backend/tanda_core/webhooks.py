@@ -84,7 +84,8 @@ def verify(
     ok = False
     for part in sig_header.split():
         version, _, value = part.partition(",")
-        if version == "v1" and hmac.compare_digest(value, expected):
+        # bytes: compare_digest con str no ASCII lanza TypeError (antes: 500 en vez de 401 ante un header basura)
+        if version == "v1" and hmac.compare_digest(value.encode("utf-8", "surrogatepass"), expected.encode()):
             ok = True
     if not ok:
         raise WebhookVerificationError("firma inválida")
