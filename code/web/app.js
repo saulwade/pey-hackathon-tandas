@@ -138,7 +138,26 @@
     '137': 'BanCoppel', '638': 'Nu México', '646': 'STP', '722': 'Mercado Pago',
   };
   const digits = (v) => String(v || '').replace(/\D+/g, '');
-  const validName = (n) => n.length >= 2 && n.length <= 60 && !/[<>]/.test(n);
+  // Mismas reglas que el backend (tanda_core/validation.py): así el error sale junto al campo y no como 400 genérico.
+  // Los nombres son públicos: sin emojis, sin comillas y con pocos dígitos (que no quepa un teléfono ni una CLABE).
+  const cleanText = (v) => String(v || '').normalize('NFC').replace(/\s+/g, ' ').trim();
+  const TANDA_NAME_RE = /^[\p{L}\p{N} .,'´’\-#&()!¡?¿/:+]+$/u;
+  const PERSON_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} .'´’\-]*$/u;
+  const countDigits = (v) => (v.match(/\p{Nd}/gu) || []).length;
+  function tandaNameError(n) {
+    const len = [...n].length;
+    if (len < 2 || len > 60) return 'Ponle un nombre de 2 a 60 caracteres.';
+    if (!TANDA_NAME_RE.test(n)) return 'Usa solo letras, números, espacios y signos básicos (. , - # & ( ) ! ? : /). Sin emojis ni comillas.';
+    if (countDigits(n) > 6) return 'El nombre se ve en el libro público: usa máximo 6 números (nada de teléfonos ni cuentas).';
+    return '';
+  }
+  function personNameError(n) {
+    const len = [...n].length;
+    if (len < 2 || len > 60) return 'Escribe tu nombre (2 a 60 caracteres).';
+    if (!PERSON_NAME_RE.test(n) || !/\p{L}/u.test(n)) return 'Usa solo letras, espacios, punto, guion y apóstrofo. Sin emojis.';
+    if (countDigits(n) > 4) return 'Tu nombre se ve en el libro público: usa máximo 4 números.';
+    return '';
+  }
 
   // ======================================================================= Almacenamiento local
   // Por tanda: {memberId, token, slot, name, clabeLast4, isOrganizer, tandaName}. Sin teléfono ni CLABE completa.
@@ -264,11 +283,11 @@
     tanda_not_found: 'No encontramos esa tanda. Revisa el link o el código.',
     round_not_found: 'Esa ronda no existe en esta tanda.',
     contribution_not_found: 'En esta ronda no tienes cuota que pagar (a quien recibe no le toca pagar).',
-    bad_name: 'Escribe un nombre de 2 a 60 caracteres, sin < ni > y sin teléfonos ni números de cuenta.',
+    bad_name: 'Revisa el nombre: de 2 a 60 caracteres, solo letras, números y signos básicos (sin emojis), y sin teléfonos ni números de cuenta.',
     bad_amount: 'La cuota debe ser de $0.01 a $50,000 (máximo 2 decimales).',
     bad_frequency: 'Elige si la tanda es semanal, quincenal o mensual.',
     bad_mode: 'Elige cómo se cobra la tanda.',
-    bad_max_members: 'Una tanda necesita de 3 a 30 integrantes.',
+    bad_max_members: 'Una tanda necesita de 2 a 30 integrantes.',
     tanda_not_open: 'Esta tanda ya empezó: los lugares se cerraron para evitar lugares revendidos.',
     consent_required: 'Para unirte necesitas aceptar el aviso de privacidad y las reglas.',
     bad_phone: 'El celular debe tener 10 dígitos.',
@@ -291,7 +310,7 @@
     pey_push_failed: 'CoDi no pudo mandar la solicitud a tu celular (tu banco quizá no la recibe). Paga con el QR.',
     push_not_available: 'No tenemos tu celular para mandarte la solicitud. Paga con el QR.',
   };
-  const DETAIL_OK = new Set(['tanda_not_full', 'accounts_not_active', 'bad_max_members']);
+  const DETAIL_OK = new Set(['tanda_not_full', 'bad_max_members']);
   function humanError(err) {
     if (!(err instanceof ApiError)) return { title: 'Algo salió mal', text: ERRORS.internal };
     let text = ERRORS[err.code];
@@ -627,6 +646,31 @@
   }
 
   // ======================================================================= Vistas
+  // Ilustración decorativa de la portada (solo escritorio): un mini libro de ronda donde el QR de Beto
+  // "se paga" y su fila se pone verde. Datos ficticios; aria-hidden porque el texto ya lo explica.
+  function heroDemo() {
+    const row = (n, name, cls, label) => h('div', { class: `hdemo__row hdemo__row--${cls}` },
+      h('span', { class: 'hdemo__av' }, cls === 'paid' ? icon('check') : String(n)),
+      h('span', { class: 'hdemo__name', text: `#${n} ${name}` }),
+      h('span', { class: 'hdemo__chip' }, h('span', { class: 'hdemo__chip-a', text: 'Pendiente' }), h('span', { class: 'hdemo__chip-b', text: 'Pagada' })));
+    const qr = s('svg', { class: 'hdemo__qr', viewBox: '0 0 21 21' },
+      [[0, 0], [14, 0], [0, 14]].map(([x, y]) => s('g', null,
+        s('rect', { x: x + 0.5, y: y + 0.5, width: 6, height: 6, fill: 'none', stroke: 'currentColor', 'stroke-width': 1 }),
+        s('rect', { x: x + 2, y: y + 2, width: 3, height: 3, fill: 'currentColor' }))),
+      [[9, 1], [11, 3], [8, 5], [10, 8], [13, 9], [16, 9], [19, 10], [8, 11], [11, 12], [15, 13], [9, 15], [12, 16], [17, 16], [14, 18], [19, 19], [9, 19], [2, 9], [5, 10]]
+        .map(([x, y]) => s('rect', { x, y, width: 1.6, height: 1.6, fill: 'currentColor' })));
+    return h('div', { class: 'hdemo', 'aria-hidden': 'true' },
+      h('div', { class: 'hdemo__phone' },
+        qr,
+        h('span', { class: 'hdemo__ok' }, icon('check')),
+        h('span', { class: 'hdemo__amt', text: '$500.00' })),
+      h('div', { class: 'hdemo__card' },
+        h('div', { class: 'hdemo__head' }, h('b', { text: 'Ronda 1 · recibe Saul W.' }), h('span', { class: 'hdemo__bar' }, h('i'))),
+        row(2, 'Ana G.', 'paid', 'Pagada'),
+        row(3, 'Beto R.', 'live', 'Pendiente'),
+        h('div', { class: 'hdemo__trk' }, 'Rastreo ', h('span', { text: 'CODI2612…A41F' }))));
+  }
+
   function HomeView() {
     const st = loadStore();
     const mine = Object.entries(st.members);
@@ -635,9 +679,10 @@
     mine.forEach(([id, m]) => listItems.push(h('li', null, h('a', { href: `#/t/${encodeURIComponent(id)}` },
       h('span', null, h('b', { text: m.tandaName || (st.seen[id] && st.seen[id].name) || 'Mi tanda' }), h('br'),
         h('span', { class: 'small muted', text: `Tu lugar: #${m.slot}${m.isOrganizer ? ' · organizas' : ''}` })),
-      icon('back', 'flip')))));
+      icon('back', 'mylist__chev')))));
     seenOnly.slice(0, 5).forEach(([id, v]) => listItems.push(h('li', null, h('a', { href: `#/t/${encodeURIComponent(id)}` },
-      h('span', null, h('b', { text: v.name || id }), h('br'), h('span', { class: 'small muted', text: 'Solo la viste' }))))));
+      h('span', null, h('b', { text: v.name || id }), h('br'), h('span', { class: 'small muted', text: 'Solo la viste' })),
+      icon('back', 'mylist__chev')))));
 
     const el = h('section', { class: 'view home' },
       h('div', { class: 'hero' },
@@ -646,12 +691,13 @@
         h('p', { class: 'hero__lead', text: 'Cada cuota se paga con CoDi desde tu app del banco y llega directo a la cuenta de quien le toca. Todos ven quién ya pagó.' }),
         h('div', { class: 'hero__ctas' },
           h('a', { class: 'btn btn--primary btn--lg btn--block', href: '#/crear' }, icon('plus'), 'Crear una tanda'),
-          h('a', { class: 'btn btn--lg btn--block', href: '#/abrir' }, icon('door'), 'Abrir mi tanda'))),
+          h('a', { class: 'btn btn--lg btn--block', href: '#/abrir' }, icon('door'), 'Abrir mi tanda')),
+        heroDemo()),
       h('div', { class: 'stack' },
         h('div', { class: 'card' },
           h('ol', { class: 'steps', 'aria-label': 'Cómo funciona' },
             h('li', { class: 'step' }, h('span', { class: 'step__n', text: '1', 'aria-hidden': 'true' }),
-              h('div', null, h('b', { text: 'Arma la tanda y comparte el link' }), h('span', { text: 'Cuota, frecuencia y de 3 a 30 personas.' }))),
+              h('div', null, h('b', { text: 'Arma la tanda y comparte el link' }), h('span', { text: 'Cuota, frecuencia y de 2 a 30 personas.' }))),
             h('li', { class: 'step' }, h('span', { class: 'step__n', text: '2', 'aria-hidden': 'true' }),
               h('div', null, h('b', { text: 'Cada quien paga con su app bancaria' }), h('span', { text: 'Escanea el QR CoDi: el dinero va de tu banco al de quien recibe.' }))),
             h('li', { class: 'step' }, h('span', { class: 'step__n', text: '3', 'aria-hidden': 'true' }),
@@ -691,9 +737,9 @@
   function CreateView() {
     let members = 5;
     const errBox = h('div', { 'aria-live': 'polite' });
-    const nameIn = h('input', { class: 'input', id: 'c-name', name: 'name', maxlength: '60', required: true, autocomplete: 'off', placeholder: 'Ej. Tanda de la oficina' });
+    const nameIn = h('input', { class: 'input', id: 'c-name', name: 'name', maxlength: '60', required: true, autocomplete: 'off', placeholder: 'Ej. Tanda de la oficina', 'aria-describedby': 'c-name-err' });
     const amountIn = h('input', { class: 'input', id: 'c-amount', name: 'amount', type: 'number', inputmode: 'decimal', min: '0.01', max: '50000', step: '0.01', required: true, placeholder: '500', 'aria-describedby': 'c-amount-err' });
-    const membersIn = h('input', { class: 'input num', id: 'c-members', name: 'members', type: 'number', inputmode: 'numeric', min: '3', max: '30', value: String(members), 'aria-describedby': 'c-members-hint' });
+    const membersIn = h('input', { class: 'input num', id: 'c-members', name: 'members', type: 'number', inputmode: 'numeric', min: '2', max: '30', value: String(members), 'aria-describedby': 'c-members-hint' });
     const nameErr = h('p', { class: 'err', id: 'c-name-err' });
     const amountErr = h('p', { class: 'err', id: 'c-amount-err' });
     const previewTxt = h('span');
@@ -703,12 +749,12 @@
 
     function update() {
       const amt = Number(amountIn.value) || 0;
-      members = Math.min(30, Math.max(3, Number(membersIn.value) || 3));
+      members = Math.min(30, Math.max(2, Number(membersIn.value) || 2));
       const f = (form.querySelector(`input[name="${freqName}"]:checked`) || {}).value || 'weekly';
       previewTxt.textContent = `Cada ${f === 'weekly' ? 'semana' : f === 'biweekly' ? 'quincena' : 'mes'} alguien recibe`;
       previewAmt.textContent = money(amt * (members - 1));
     }
-    const step = (d) => () => { membersIn.value = String(Math.min(30, Math.max(3, (Number(membersIn.value) || 3) + d))); update(); };
+    const step = (d) => () => { membersIn.value = String(Math.min(30, Math.max(2, (Number(membersIn.value) || 2) + d))); update(); };
 
     const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': 'c-freq-l' },
       ['weekly', 'biweekly', 'monthly'].map((f, i) => h('label', null,
@@ -724,7 +770,7 @@
         h('div', { class: 'stepper' },
           h('button', { type: 'button', 'aria-label': 'Una persona menos', onclick: step(-1), text: '−' }), membersIn,
           h('button', { type: 'button', 'aria-label': 'Una persona más', onclick: step(1), text: '+' })),
-        h('p', { class: 'hint', id: 'c-members-hint', text: 'De 3 a 30. Hay tantas rondas como integrantes: a cada quien le toca recibir una vez.' })),
+        h('p', { class: 'hint', id: 'c-members-hint', text: 'De 2 a 30. Hay tantas rondas como integrantes: a cada quien le toca recibir una vez.' })),
       notice('info', 'Cada cuota llega directo a la CLABE de quien recibe',
         'Nadie toca el dinero: cada pago CoDi deposita en la cuenta de quien le toca esa ronda. Cada integrante registra su CLABE (activarla puede tardar hasta 5 días hábiles).'),
       preview, errBox, submit);
@@ -733,10 +779,11 @@
       e.preventDefault();
       errBox.replaceChildren();
       let ok = true;
-      const name = nameIn.value.trim(), amount = Number(amountIn.value);
+      const name = cleanText(nameIn.value), amount = Number(amountIn.value);
       nameErr.textContent = ''; amountErr.textContent = '';
       nameIn.removeAttribute('aria-invalid'); amountIn.removeAttribute('aria-invalid');
-      if (!validName(name)) { nameErr.textContent = 'Ponle un nombre de 2 a 60 caracteres, sin < ni >.'; nameIn.setAttribute('aria-invalid', 'true'); ok = false; }
+      const nameMsg = tandaNameError(name);
+      if (nameMsg) { nameErr.textContent = nameMsg; nameIn.setAttribute('aria-invalid', 'true'); ok = false; }
       if (!(amount >= 0.01 && amount <= 50000) || Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) { amountErr.textContent = 'Escribe una cuota de $0.01 a $50,000 (máximo 2 decimales).'; amountIn.setAttribute('aria-invalid', 'true'); ok = false; }
       if (!ok) { (nameErr.textContent ? nameIn : amountIn).focus(); return; }
       const body = {
@@ -800,8 +847,8 @@
       const direct = true; // todas las tandas cobran directo a la CLABE de quien recibe
       const errBox = h('div', { 'aria-live': 'polite' });
       const nameIn = h('input', { class: 'input', id: 'j-name', autocomplete: 'name', maxlength: '60', required: true, placeholder: 'Ej. Ana Gómez', 'aria-describedby': 'j-name-hint j-name-err' });
-      const phoneIn = h('input', { class: 'input input--mono', id: 'j-phone', type: 'tel', inputmode: 'numeric', autocomplete: 'tel-national', maxlength: '14', required: true, placeholder: '55 1234 5678', 'aria-describedby': 'j-phone-hint j-phone-err' });
-      const clabeIn = h('input', { class: 'input input--mono', id: 'j-clabe', inputmode: 'numeric', autocomplete: 'off', maxlength: '22', required: direct, placeholder: '18 dígitos', 'aria-describedby': 'j-clabe-hint j-clabe-err' });
+      const phoneIn = h('input', { class: 'input input--mono', id: 'j-phone', type: 'tel', inputmode: 'numeric', autocomplete: 'tel-national', maxlength: '20', required: true, placeholder: '55 1234 5678', 'aria-describedby': 'j-phone-hint j-phone-err' });
+      const clabeIn = h('input', { class: 'input input--mono', id: 'j-clabe', inputmode: 'numeric', autocomplete: 'off', maxlength: '30', required: direct, placeholder: '18 dígitos', 'aria-describedby': 'j-clabe-hint j-clabe-err' });
       const consentIn = h('input', { type: 'checkbox', id: 'j-consent', required: true, 'aria-describedby': 'j-consent-err' });
       const nameErr = h('p', { class: 'err', id: 'j-name-err' }), phoneErr = h('p', { class: 'err', id: 'j-phone-err' });
       const clabeErr = h('p', { class: 'err', id: 'j-clabe-err' }), consentErr = h('p', { class: 'err', id: 'j-consent-err' });
@@ -844,10 +891,12 @@
       async function onSubmit(e) {
         e.preventDefault();
         errBox.replaceChildren();
-        const name = nameIn.value.trim(), phone = digits(phoneIn.value).replace(/^52(?=\d{10}$)/, ''), clabe = digits(clabeIn.value);
+        // Acepta "+52 55…", "+52 1 55…" (formato viejo de celulares) y CLABEs pegadas con espacios o guiones.
+        const name = cleanText(nameIn.value), phone = digits(phoneIn.value).replace(/^521?(?=\d{10}$)/, ''), clabe = digits(clabeIn.value);
         let first = null;
         nameErr.textContent = ''; nameIn.removeAttribute('aria-invalid');
-        if (!validName(name)) { nameErr.textContent = 'Escribe tu nombre (2 a 60 caracteres, sin < ni >).'; nameIn.setAttribute('aria-invalid', 'true'); first = first || nameIn; }
+        const nameMsg = personNameError(name);
+        if (nameMsg) { nameErr.textContent = nameMsg; nameIn.setAttribute('aria-invalid', 'true'); first = first || nameIn; }
         if (phone.length !== 10) { phoneErr.textContent = 'El celular debe tener 10 dígitos, sin lada internacional.'; phoneIn.setAttribute('aria-invalid', 'true'); first = first || phoneIn; }
         if (!checkClabe(true)) first = first || clabeIn;
         if (!consentIn.checked) { consentErr.textContent = 'Para unirte necesitas marcar la casilla de aceptación.'; consentBox.setAttribute('data-invalid', 'true'); first = first || consentIn; }
@@ -869,6 +918,7 @@
           submit.disabled = false; submit.textContent = asOrg ? 'Unirme y organizar' : 'Unirme a la tanda';
           if (err.code === 'bad_clabe') clabeIn.focus();
           else if (err.code === 'bad_phone') phoneIn.focus();
+          else if (err.code === 'bad_name') { nameIn.setAttribute('aria-invalid', 'true'); nameIn.focus(); }
         }
       }
 
@@ -891,7 +941,7 @@
             h('div', null, h('span', { text: 'Recibes en tu turno' }), h('b', { class: 'money', text: money(t.contributionMxn * (t.maxMembers - 1)) }), h('small', { text: 'directo en tu CLABE' })))),
         form,
         safetyCard(true));
-      nameIn.focus();
+      if (!IS_PHONE) nameIn.focus();
     }
 
     return { el: wrap, title: 'Unirme · Tanda Clara', destroy() { destroyed = true; } };
@@ -901,7 +951,7 @@
   function LedgerView(tid) {
     const wrap = h('section', { class: 'view view--wide' }, skeletonLedger());
     const action = h('div', { class: 'actionbar' });
-    let data = null, json = '', destroyed = false, poll = null;
+    let data = null, json = '', destroyed = false, poll = null, loaded = false;
     const openDetails = new Set();
     let prevStatus = null; // `${round}:${slot}` -> status
     let prevRoundStatus = null;
@@ -913,7 +963,7 @@
         d = await api(`/tandas/${encodeURIComponent(tid)}`);
       } catch (err) {
         if (destroyed) return;
-        if (first) {
+        if (first && !loaded) {
           wrap.replaceChildren(err.code === 'tanda_not_found'
             ? emptyState('No encontramos esa tanda', ERRORS.tanda_not_found, h('div', { class: 'row' }, h('a', { class: 'btn btn--primary', href: '#/abrir', text: 'Abrir otra tanda' }), h('a', { class: 'btn', href: '#/', text: 'Inicio' })))
             : h('div', { class: 'view' }, errorBox(err), h('button', { class: 'btn btn--primary', onclick: () => load(true), text: 'Reintentar' })));
@@ -922,6 +972,7 @@
         throw err;
       }
       if (destroyed) return;
+      loaded = true;
       const nj = JSON.stringify(d);
       if (nj === json) return;
       const changes = diff(d);
@@ -959,6 +1010,8 @@
       prevStatus = cur;
       prevRoundStatus = rs;
       if (msgs.length) {
+        // Los nombres públicos ya terminan en punto ("Ana G."): evita "Ana G.." al cerrar la frase.
+        for (let i = 0; i < msgs.length; i++) msgs[i] = msgs[i].replace(/\.\.$/, '.');
         announce(msgs.join(' '));
         // Aviso visible (aria-hidden: ya se anunció arriba) para que todos los celulares vean el pago llegar.
         const box = $('#toasts');
@@ -1071,7 +1124,7 @@
         class: 'btn btn--sm', type: 'button', 'data-fk': 'share',
         onclick: async () => {
           if (navigator.share) {
-            try { await navigator.share({ title: t.name, text: `Únete a mi tanda "${t.name}" en Tanda Clara`, url: link }); return; } catch (_) { /* cancelado */ }
+            try { await navigator.share({ title: t.name, text: `Únete a mi tanda "${t.name}" en Tanda Clara`, url: link }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
           }
           copyText(link, 'Link copiado. Pégalo en tu grupo.');
         },
@@ -1090,7 +1143,7 @@
       }
       if (me && me.isOrganizer) {
         const pending = members.filter((m) => m.accountStatus !== 'ACTIVE');
-        if (full && pending.length) blocks.push(h('div', { style: { 'margin-top': '14px' } }, notice('warn', 'CLABEs en activación', `Faltan ${pending.length} CLABE(s) por activarse en CoDi (hasta 5 días hábiles). Podrás iniciar cuando estén listas.`)));
+        if (full && pending.length) blocks.push(h('div', { style: { 'margin-top': '14px' } }, notice('warn', 'CLABEs en activación', `${pending.length === 1 ? 'Falta 1 CLABE' : `Faltan ${pending.length} CLABEs`} por activarse en CoDi (hasta 5 días hábiles). Puedes iniciar ya: cada ronda se cobra cuando la CLABE de quien recibe esté activa.`)));
       }
       return h('div', { class: 'card' }, blocks);
     }
@@ -1283,43 +1336,70 @@
       if (!items.length) action.replaceChildren();
     }
 
-    async function startTanda() {
-      const date = await confirmDialog({ title: 'Iniciar la tanda', text: 'Se fija el orden de los lugares y se abre la ronda 1. Ya no podrán entrar más personas.', okText: 'Iniciar', input: 'date' });
-      if (!date) return;
-      const me = getMe(tid);
-      try {
-        let res;
-        try {
-          res = await api(`/tandas/${encodeURIComponent(tid)}/start`, { method: 'POST', body: { startDate: date }, auth: me });
-        } catch (err) {
-          if (err && err.code === 'accounts_not_active' && window.confirm('Algunas CLABEs aún se están activando en CoDi. ¿Iniciar de todos modos? Cada ronda se cobra cuando la CLABE de quien recibe esté activa.')) {
-            res = await api(`/tandas/${encodeURIComponent(tid)}/start`, { method: 'POST', body: { startDate: date, allowPendingAccounts: true }, auth: me });
-          } else throw err;
-        }
-        absorbToken(tid, res);
-        toast('¡La tanda arrancó! Ronda 1 abierta.', 'ok');
-        confetti();
-        await load(false);
-      } catch (err) { showErr(err); }
+    // Evita dobles envíos (doble tap, o tocar otra vez el botón mientras responde el servidor).
+    let busy = false;
+    async function once(fn) {
+      if (busy) return;
+      busy = true;
+      try { await fn(); } finally { busy = false; }
     }
-    async function confirmRound(r) {
+    function startTanda() {
+      return once(async () => {
+        const date = await confirmDialog({ title: 'Iniciar la tanda', text: 'Se fija el orden de los lugares y se abre la ronda 1. Ya no podrán entrar más personas.', okText: 'Iniciar', input: 'date' });
+        if (!date || destroyed) return;
+        const me = getMe(tid);
+        const path = `/tandas/${encodeURIComponent(tid)}/start`;
+        try {
+          let res;
+          try {
+            res = await api(path, { method: 'POST', body: { startDate: date }, auth: me });
+          } catch (err) {
+            if (!err || err.code !== 'accounts_not_active' || destroyed) throw err;
+            // Pey tarda hasta 5 días hábiles en activar una CLABE nueva. Diálogo propio (no window.confirm: en el
+            // navegador interno de WhatsApp/Instagram los diálogos nativos pueden no aparecer y regresar "cancelar").
+            const pend = ((data && data.members) || []).filter((m) => m.accountStatus !== 'ACTIVE').sort((a, b) => a.slot - b.slot);
+            const who = pend.length ? ` (${pend.map((m) => `#${m.slot} ${m.name}`).join(', ')})` : '';
+            const go = await confirmDialog({
+              title: '¿Iniciar con CLABEs en activación?',
+              text: `Algunas CLABEs aún se están activando en CoDi${who}; puede tardar hasta 5 días hábiles. Si inicias ya, las cuotas de cada ronda se podrán pagar cuando la CLABE de quien recibe esté activa.`,
+              okText: 'Iniciar de todos modos',
+            });
+            if (!go || destroyed) return;
+            res = await api(path, { method: 'POST', body: { startDate: date, allowPendingAccounts: true }, auth: me });
+          }
+          absorbToken(tid, res);
+          toast('¡La tanda arrancó! Ronda 1 abierta.', 'ok');
+          confetti();
+          await load(false).catch(() => {});
+        } catch (err) {
+          if (err && err.code === 'tanda_not_open') { load(false).catch(() => {}); return; } // ya había arrancado (otra pestaña)
+          showErr(err);
+        }
+      });
+    }
+    function confirmRound(r) { return once(() => confirmRoundInner(r)); }
+    async function confirmRoundInner(r) {
       const ok = await confirmDialog({ title: `¿Recibiste ${money(r.collectedMxn)}?`, text: 'Revisa tu app bancaria. Al confirmar se cierra esta ronda y se abre la siguiente.', okText: 'Sí, lo recibí', okClass: 'btn--jade' });
-      if (!ok) return;
+      if (!ok || destroyed) return;
       try {
         const res = await api(`/tandas/${encodeURIComponent(tid)}/rounds/${r.round}/confirm`, { method: 'POST', body: {}, auth: getMe(tid) });
         absorbToken(tid, res);
         toast(`Ronda ${r.round} entregada. ¡Gracias por confirmar!`, 'ok');
-        await load(false);
-      } catch (err) { showErr(err); }
+        await load(false).catch(() => {});
+      } catch (err) {
+        if (err && err.code === 'already_confirmed') { load(false).catch(() => {}); return; }
+        showErr(err);
+      }
     }
-    async function disputeRound(r) {
+    function disputeRound(r) { return once(() => disputeRoundInner(r)); }
+    async function disputeRoundInner(r) {
       const note = await confirmDialog({ title: 'Reportar un problema', text: 'La ronda quedará marcada "en disputa" en el libro público para que el grupo lo revise.', okText: 'Enviar reporte', okClass: 'btn--danger', input: 'note' });
-      if (note === null) return;
+      if (note === null || destroyed) return;
       try {
         const res = await api(`/tandas/${encodeURIComponent(tid)}/rounds/${r.round}/dispute`, { method: 'POST', body: { note: String(note).slice(0, 300) }, auth: getMe(tid) });
         absorbToken(tid, res);
         toast('Reporte enviado. La ronda quedó en disputa.', 'ok');
-        await load(false);
+        await load(false).catch(() => {});
       } catch (err) { showErr(err); }
     }
     function showErr(err) {
