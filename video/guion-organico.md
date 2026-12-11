@@ -1,22 +1,24 @@
-# Guion orgánico (vertical, tipo TikTok) · tanda real con 3 celulares
+# Demo orgánica (30–45 s) · clip por clip
 
-App: https://d2zs3p9aqz129r.cloudfront.net · Cuota: **$1** (el sistema no acepta más de $1 en pruebas).
-Cel 1 = Saul (organiza y recibe en la ronda 1) · Cel 2 = Ana · Cel 3 = Beto (o el que tenga la app del banco para escanear).
+Va después del motion (~50 s). Video final ≤ 3:00. Saul no edita nada: manda los clips crudos y Claude corta, acelera y pone subtítulos con lo que diga.
 
-Antes de grabar: CLABEs activas, modo No molestar, brillo alto, y algo para tapar saldo, CLABE y teléfono en la app del banco.
+App: https://d2zs3p9aqz129r.cloudfront.net · Tanda de **2 lugares**, cuota **$1**.
+Saul se une con la CLABE de prueba de Pey ("Prueba Pey", termina en **5713**, ya activa; cópiala de portal.pey.mx → Finanzas → CoDi); la novia, con la suya.
 
-| # | Qué muestras | Qué dices (natural, con tus palabras) | Seg |
-|---|---|---|---|
-| 1 | Tu cara o los 3 celulares en la mesa | "Les enseño cómo hacer una tanda donde nadie guarda el dinero." | 4 |
-| 2 | Cel 1: abrir la liga → Crear tanda (nombre, cuota $1, 3 lugares, frecuencia) | "Creo la tanda: nombre, cuánto pone cada quien y cuántos somos." | 12 |
-| 3 | Cel 1: "Invitar por WhatsApp" → mandarlo al grupo | "Y mando la liga al grupo de WhatsApp." | 8 |
-| 4 | Cel 2: abrir la liga en WhatsApp → unirse (nombre, celular, CLABE, aceptar) | "Ana abre la liga y se une con su CLABE, una sola vez." (tapa la CLABE) | 12 |
-| 5 | Cel 1: lugares llenos → "Iniciar" | "Ya estamos todos, arrancamos." | 5 |
-| 6 | Cel 2: "Pagar mi cuota" → aparece el QR | "Ana paga su cuota: le sale un QR de CoDi por el monto exacto." | 6 |
-| 7 | Cel 3: app del banco → escanear el QR del Cel 2 → confirmar (saldo tapado) | "Lo escanea con la app de su banco y paga." | 12 |
-| 8 | Cel 1 (o Cel 2): la fila se pone verde sola, con clave de rastreo | "¡Y listo! Se pone verde solo, sin mandar captura." **← el momento clave, déjalo respirar** | 8 |
-| 9 | Cel 1: app de tu banco, llegó el dinero → "Recibí" | "Me llegó directo a mi cuenta. Nadie tocó el dinero." | 8 |
-| 10 | Cierre a cámara | "Tanda Clara: tandas con CoDi, sin custodia." | 4 |
+Antes: cels en No molestar, brillo alto, batería > 50 %. Grabación de pantalla: Centro de control → Grabar pantalla (activa el micrófono en el botón si quieres que se oiga tu voz ahí). Tomas con cámara: **horizontal**, cel apoyado, buena luz.
 
-≈ 80 s. Si algo tarda, sigue grabando: yo corto el tiempo muerto y marco "×4" donde acelere.
-Graba la pantalla de cada cel (Centro de control → Grabar pantalla) y, si puedes, una toma con otra cámara de los celulares en la mesa en el paso 8.
+| Clip | Cómo se graba | Qué se ve | Qué dices (con tus palabras) | Lo que queda en el corte |
+|---|---|---|---|---|
+| 01 | Cámara, horizontal | Tú con los 2 cels en la mano o en la mesa | "Les enseño Tanda Clara con una tanda real." | 3 s |
+| 02 | Pantalla cel 1 | Abrir la app → Crear tanda (nombre, $1, 2 lugares, frecuencia) → Crear | "Creo la tanda: cuánto pone cada quien y cuántos somos." | 6 s |
+| 03 | Pantalla cel 1 | Unirte (nombre, cel, CLABE de prueba) → "Invitar por WhatsApp" → enviarla a tu novia | "Me uno y le mando la liga por WhatsApp." | 6 s |
+| 04 | Pantalla cel 2 | Ella abre la liga en WhatsApp → se une (nombre, cel, CLABE, casilla) | "Ella se une con su CLABE, una sola vez." | 5 s |
+| 05 | Pantalla cel 1 | "Iniciar" → Aceptar el aviso → ronda 1 abierta | "Arrancamos." | 3 s |
+| 06 | Pantalla cel 2 | "Pagar mi cuota" → aparece el QR | "Le sale su QR de CoDi por el monto exacto." | 4 s |
+| 07 | **Cámara**, horizontal | Tu cel escaneando con la app del banco el QR del cel 2 y confirmando (saldo y cuenta fuera de cuadro) | "Lo escaneo con mi banco y pago." | 6 s |
+| 08 | Pantalla cel 1 (y si puedes, cámara de los 2 cels a la vez) | La fila se pone **verde sola** con clave de rastreo. Déjalo correr 10 s después de pagar | "Y se pone verde solo. Sin capturas." | 5 s |
+| 09 | Pantalla de la compu o cel | Portal de Pey → Finanzas → CoDi → "Prueba Pey" → Ver Transacciones: el pago de $1 | "Y el dinero ya está en la cuenta de quien recibe." | 4 s |
+
+Total ≈ 42 s. Si algo tarda o se traba, **no pares**: sigue grabando y yo corto o acelero (marco "×4").
+Nunca en cuadro: saldo, CLABE completa, teléfono, nombre del titular en la app del banco.
+Al terminar: pásame los clips (AirDrop a la Mac o súbelos a una carpeta) con su número en el nombre (01.mov, 02.mov…).
