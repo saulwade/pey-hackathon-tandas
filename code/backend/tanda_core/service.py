@@ -146,10 +146,15 @@ class TandaService:
         id_factory: Callable[[], str] = lambda: secrets.token_hex(5),
         verify_with_api: bool = True,
         allow_collector: bool = False,
+        api_key_account_clabes=(),
     ):
         self.repo = repo
         # Solo tests: el modo collector concentra pagos y está prohibido para usuarios (ver docstring del módulo).
         self.allow_collector = allow_collector is True
+        # CLABEs cuya cuenta ya está ACTIVA y conectada a la API key en portal.pey.mx (p. ej. la cuenta de prueba
+        # que Pey da a cada equipo). Pey no deja usarlas por id desde la API (GET/QR → 404), pero un cobro sin
+        # bankAccountId liquida justo en esa cuenta. Así quien recibe con esa CLABE no espera 5 días hábiles.
+        self.api_key_account_clabes = frozenset(c for c in api_key_account_clabes if isinstance(c, str) and len(c) == 18 and c.isdigit())
         self.pey = pey
         self.clock = clock
         self.new_id = id_factory
@@ -241,7 +246,10 @@ class TandaService:
         claims.append(phone_claim)
         bank_id, bank_status, last4 = None, BANK_PENDING, ""
         try:
-            if t.mode == "direct":
+            if t.mode == "direct" and clabe in self.api_key_account_clabes:
+                last4, bank_status = clabe[-4:], BANK_ACTIVE  # bank_id None → el cobro va a la cuenta de la API key
+                log("member_api_key_account", tanda=tanda_id, slot=slot)
+            elif t.mode == "direct":
                 last4 = clabe[-4:]
                 try:
                     res = self._need_pey().register_bank_account(

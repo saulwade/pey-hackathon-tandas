@@ -7,6 +7,7 @@ El código de las Lambdas se empaqueta desde ../ (tanda_core + orders_core + han
 Contexto (`cdk synth -c clave=valor`), todo opcional:
   account / region         cuenta y región destino (por defecto: la del perfil; región us-east-1)
   max_amount               tope por cobro en MXN (PEY_MAX_AMOUNT_MXN, por defecto 5000)
+  api_key_account_clabes   CLABEs (coma) ya ACTIVAS y conectadas a la API key en portal.pey.mx; no se re-registran
   alarm_email              crea un SNS topic y suscribe este correo a las alarmas
   web=true                 publica code/web en S3 privado + CloudFront (HTTPS) con OAC
   reserved_concurrency=N   concurrencia reservada para API y webhook (cuentas nuevas tienen límite 10: no usar ahí)
@@ -113,7 +114,8 @@ class TandaStack(cdk.Stack):
         # ---------------------------------------------------------------- Lambdas
         code = _lambda.Code.from_asset(str(BACKEND), exclude=EXCLUDE)
         env = {"TABLE_NAME": table.table_name, "PEY_SECRET_ARN": secret.secret_arn,
-               "PEY_MAX_AMOUNT_MXN": str(ctx("max_amount") or "5000")}
+               "PEY_MAX_AMOUNT_MXN": str(ctx("max_amount") or "5000"),
+               "API_KEY_ACCOUNT_CLABES": str(ctx("api_key_account_clabes") or "")}
         reserved = ctx("reserved_concurrency")
         reserved = int(reserved) if reserved not in (None, "", "0") else None
 

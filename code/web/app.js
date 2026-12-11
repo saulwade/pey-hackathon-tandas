@@ -1288,7 +1288,14 @@
       if (!date) return;
       const me = getMe(tid);
       try {
-        const res = await api(`/tandas/${encodeURIComponent(tid)}/start`, { method: 'POST', body: { startDate: date }, auth: me });
+        let res;
+        try {
+          res = await api(`/tandas/${encodeURIComponent(tid)}/start`, { method: 'POST', body: { startDate: date }, auth: me });
+        } catch (err) {
+          if (err && err.code === 'accounts_not_active' && window.confirm('Algunas CLABEs aún se están activando en CoDi. ¿Iniciar de todos modos? Cada ronda se cobra cuando la CLABE de quien recibe esté activa.')) {
+            res = await api(`/tandas/${encodeURIComponent(tid)}/start`, { method: 'POST', body: { startDate: date, allowPendingAccounts: true }, auth: me });
+          } else throw err;
+        }
         absorbToken(tid, res);
         toast('¡La tanda arrancó! Ronda 1 abierta.', 'ok');
         confetti();
