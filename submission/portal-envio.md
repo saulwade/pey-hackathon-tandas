@@ -17,5 +17,5 @@ Código: https://github.com/saulwade/pey-hackathon-tandas
 
 BOUNTIES: participamos también en los bounties de WordPress/WooCommerce y de Shopify (entregables distintos, misma API de cobro CoDi con CDK + Lambda Python + API Gateway + DynamoDB).
 - WordPress/WooCommerce: plugin en code/bounty-woocommerce/ · tienda pública de prueba (WordPress Playground, tarda ~20 s): https://d2zs3p9aqz129r.cloudfront.net/tienda.html
-- Shopify: app en code/bounty-shopify/ (README con pasos) · tienda de desarrollo: https://tanda-clara-codi.myshopify.com (la contraseña de la tienda va solo en el portal, no en el repo).
+- Shopify: app en code/bounty-shopify/ (README con pasos) · tienda de desarrollo: https://tanda-clara-codi.myshopify.com (Shopify protege con contraseña las tiendas de desarrollo; pedido real de $0.10 pagado el 9 dic, ver instrucciones-prueba.md §6).
 ```
