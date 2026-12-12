@@ -1070,6 +1070,10 @@
       const main = [head];
       const side = [];
       if (me && me.isOrganizer && t.status === 'open') main.unshift(flowSteps(3));
+      if (me && !me.name) { // entró con su link personal: el link no trae el nombre, tómalo del libro público
+        const mine = (data.members || []).find((x) => me.slot && x.slot === me.slot);
+        if (mine && mine.name) { me.name = mine.name; setMe(tid, { name: mine.name }); }
+      }
       if (me) side.push(meCard(me, t));
 
       if (t.status === 'open') main.push(openPanel(t, me));
