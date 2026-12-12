@@ -1,6 +1,5 @@
 <!-- NOTA PARA SAUL (no se pega en el formulario; count_words.py no cuenta comentarios HTML):
-Solo queda un [CONFIRMAR]: el resultado de la tanda real con 3 celulares del jueves.
-"Pagar desde este cel", WhatsApp y Shopify se describen como funcionalidad: confirma que quedaron antes de enviar.
+Sin [CONFIRMAR] pendientes (11 dic): tanda real de 2 integrantes grabada en el video.
 Límite: 500 palabras. Corre `python3 submission/count_words.py` antes de pegar. -->
 
 # Tanda Clara
@@ -27,11 +26,11 @@ Flujo: alguien crea la tanda y comparte la liga por WhatsApp → cada integrante
 - **Conciliación** programada que recupera pagos cuyo webhook se perdió.
 - **Libro público** por tanda: nombres abreviados y clave de rastreo, **sin teléfonos ni CLABEs**.
 
-Verificado contra Pey real: QR CoDi de $0.01 pagado desde una app bancaria, webhook firmado verificado en AWS y `GET /transaction` = PAID, amarrado a su QR por `payableId`. [CONFIRMAR TRAS PRUEBA DEL JUEVES: "tanda real de 3 integrantes con 3 celulares; la fila se puso verde en N segundos"].
+Verificado contra Pey real: QR CoDi de $0.01 pagado desde una app bancaria, webhook firmado verificado en AWS y `GET /transaction` = PAID, amarrado a su QR por `payableId`. Y una tanda real (11 dic): QR de $1 pagado desde la app del banco; la fila se puso verde sola 23 s después de generarse el QR.
 
 ## Ejecución
 
-Desplegado en AWS con CDK: Lambda en Python, API Gateway, DynamoDB, CloudFront y WAF; secretos en Secrets Manager. 620 pruebas automatizadas en verde (memoria, DynamoDB simulado, síntesis CDK y casos adversarios) y una revisión de seguridad independiente. Demo: https://d2zs3p9aqz129r.cloudfront.net
+Desplegado en AWS con CDK: Lambda en Python, API Gateway, DynamoDB, CloudFront y WAF; secretos en Secrets Manager. 638 pruebas automatizadas en verde (memoria, DynamoDB simulado, síntesis CDK y casos adversarios) y una revisión de seguridad independiente. Demo: https://d2zs3p9aqz129r.cloudfront.net
 
 ## Bounties
 

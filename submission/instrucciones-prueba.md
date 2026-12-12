@@ -1,7 +1,5 @@
 <!-- NOTA PARA SAUL (no se pega; count_words.py no cuenta comentarios HTML):
-Los [CONFIRMAR] que quedan dependen de la tanda real con 3 celulares del jueves (ID, ligas, tiempos, banco del push)
-o de datos tuyos (video, repo, correo). Si algo no llegó a funcionar en real, muévelo a "Limitaciones conocidas".
-"Pagar desde este cel", WhatsApp y Shopify se describen como funcionalidad: confírmalos antes de enviar.
+Solo queda el [CONFIRMAR] del video (liga de YouTube). La "Tanda para jueces" (d61aa5658b) se creó el 11 dic.
 Límite: 1000 palabras. -->
 
 # Instrucciones de prueba · Tanda Clara
@@ -19,15 +17,16 @@ Funciona en el navegador del celular o de la computadora; no hay que instalar na
 
 Dejamos una tanda real para que la revisen sin crear una nueva:
 
-- **Liga al libro público:** [CONFIRMAR TRAS PRUEBA DEL JUEVES: https://d2zs3p9aqz129r.cloudfront.net/#/t/<ID>]
-- 3 integrantes del equipo, cuota de **$1.00 MXN**.
+- **Liga al libro público:** https://d2zs3p9aqz129r.cloudfront.net/#/t/d61aa5658b
+- "Tanda para jueces": 2 lugares, cuota de **$1.00 MXN**, ya iniciada en la ronda 1.
+- Quien recibe la ronda 1 usa la cuenta CoDi de prueba de Pey (ya activa), porque la activación de nuestras CLABEs sigue en proceso.
 - **Modo directo**: cada cuota liquida en la CLABE de quien recibe esa ronda. Tanda Clara nunca recibe ni guarda dinero.
 
 En el libro público verán las rondas, a quién le toca recibir, quién ya pagó y la clave de rastreo de cada pago. Solo se muestran nombres abreviados; nunca teléfonos ni CLABEs.
 
 ## 3. Crear su propia tanda (sin pagar)
 
-1. En el demo toquen **"Crear tanda"**: nombre, cuota, frecuencia y número de lugares (mínimo 3).
+1. En el demo toquen **"Crear tanda"**: nombre, cuota, frecuencia y número de lugares (de 2 a 30).
 2. Copien la liga de invitación (o compártanla por WhatsApp) y ábranla en otro navegador o en ventana privada para **unirse** como otro integrante: nombre, celular y CLABE, con casilla de consentimiento.
 3. Con los lugares llenos, quien organiza toca **"Iniciar"**: los lugares quedan fijos y se abre la ronda 1.
 
@@ -37,7 +36,7 @@ El monto máximo por cobro del demo está limitado a $1.00 MXN.
 
 Pey no tiene ambiente de pruebas: **cualquier pago es real** y no se devuelve. Es opcional; el video muestra el flujo completo. El cobro solo puede llegar a una CLABE que ya esté activa en Pey, por eso para pagar recomendamos la tanda de ejemplo.
 
-1. Abran la liga de integrante de prueba: [CONFIRMAR TRAS PRUEBA DEL JUEVES: LIGA DE INTEGRANTE PARA JUECES].
+1. Abran la liga de integrante de prueba ("Jurado P.", lugar 2): viene en el campo "Instrucciones para probarlo" del portal (no la publicamos en el repositorio porque es un acceso).
 2. Toquen **"Pagar mi cuota"**. Hay dos formas:
    - **"Pagar desde este cel"**: Tanda Clara pide a Pey un **cobro CoDi push** al celular registrado; la notificación llega a la app bancaria y solo hay que aceptar. Sirve cuando el QR está en el mismo teléfono.
    - **QR CoDi**: la app pide a Pey un QR por el monto exacto, con vigencia de 1 hora; se escanea desde la app del banco en otro teléfono.
@@ -47,7 +46,7 @@ Si prefieren no pagar, revisen los pagos ya registrados en la tanda de ejemplo y
 
 ## 5. Qué debe verse
 
-- En segundos, la fila de la cuota cambia a **pagada** (verde) con la **clave de rastreo**. [CONFIRMAR TRAS PRUEBA DEL JUEVES: tiempo típico observado].
+- En segundos, la fila de la cuota cambia a **pagada** (verde) con la **clave de rastreo**. En nuestra prueba real fueron 23 s desde que se generó el QR, incluido escanear y confirmar en el banco.
 - Cuando todas las cuotas de la ronda están pagadas, la ronda pasa a **fondeada**.
 - Quien recibe toca **"Recibí"**; la ronda se cierra y se abre la siguiente.
 - La sección **Actividad** registra cada paso (pago recibido, ronda fondeada, confirmación).
@@ -63,7 +62,7 @@ Por dentro, al llegar el webhook de Pey el sistema:
 
 Esto ya se verificó contra Pey real: un QR de $0.01 pagado desde una app bancaria, webhook firmado verificado en AWS y `GET /transaction` = PAID.
 
-Si una cuota está vencida o por vencer, una tarea programada envía un **push CoDi** de recordatorio (máximo uno cada 24 h). [CONFIRMAR TRAS PRUEBA DEL JUEVES: banco(s) donde llegó el push].
+Si una cuota está vencida o por vencer, una tarea programada envía un **push CoDi** de recordatorio (máximo uno cada 24 h). Está implementado y cubierto por pruebas automatizadas; en la prueba en vivo usamos el QR.
 
 ## 6. Bounties (WordPress y Shopify)
 
@@ -84,15 +83,15 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
-Resultado esperado: **620 passed**. Cubren validación de CLABE, firma de webhooks (cuerpo alterado, timestamp vencido), idempotencia, montos distintos, confirmación con la API, conciliación, recordatorios, handlers HTTP y más de 100 casos adversarios (carreras, pagos duplicados o vencidos, Unicode, firmas).
+Resultado esperado: **638 passed, 1 skipped**. Cubren CLABE, firmas de webhook, idempotencia, conciliación, recordatorios y más de 100 casos adversarios.
 
-Infraestructura (opcional, sin desplegar): `cd code/backend/infra && cdk synth` genera la plantilla (API Gateway, Lambdas, DynamoDB, Secrets Manager, CloudFront, WAF y la regla programada) sin cuenta AWS.
+Infraestructura (opcional): `cd code/backend/infra && cdk synth` genera la plantilla sin cuenta AWS.
 
 ## 8. Limitaciones conocidas
 
 - **Pago real obligatorio**: Pey no tiene sandbox; usamos montos de $0.01 a $1.00.
 - **Activación de CLABEs**: registrar una CLABE en Pey puede tardar hasta 5 días hábiles; una tanda nueva solo cobra cuando las CLABEs de quienes reciben están activas.
-- **Push CoDi**: algunos bancos no muestran la notificación; el QR siempre funciona como alternativa.
+- **Push CoDi**: no lo probamos con un celular real; algunos bancos no muestran la notificación. El QR (probado en vivo) siempre funciona.
 - **Autenticación sencilla**: cada integrante entra con una liga con token firmado (HMAC); quien organiza puede reenviar el acceso. En producción haría falta OTP.
 - **Cumplimiento**: Tanda Clara solo hace dispersión directa (nunca concentra ni custodia pagos de terceros); el equipo legal de Pey confirmó por escrito (7 dic 2026) que el esquema es válido y no constituye captación ni financiamiento colectivo.
 
