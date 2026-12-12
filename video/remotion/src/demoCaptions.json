@@ -1,0 +1,334 @@
+{
+ "durationInFrames": 3127,
+ "cues": [
+  {
+   "from": 6,
+   "to": 114,
+   "text": "Ahora vamos a ver cómo se crea una tanda en vivo."
+  },
+  {
+   "from": 117,
+   "to": 183,
+   "text": "Hagan clic en crear tanda y van a escoger"
+  },
+  {
+   "from": 183,
+   "to": 212,
+   "text": "nombre de la tanda"
+  },
+  {
+   "from": 218,
+   "to": 246,
+   "text": "cuota por persona"
+  },
+  {
+   "from": 250,
+   "to": 315,
+   "text": "cada cuánto se paga y el número de integrantes."
+  },
+  {
+   "from": 315,
+   "to": 353,
+   "text": "Para el ejemplo"
+  },
+  {
+   "from": 354,
+   "to": 389,
+   "text": "ya escogimos el nombre"
+  },
+  {
+   "from": 389,
+   "to": 454,
+   "text": "la cuota de un peso para las pruebas y número"
+  },
+  {
+   "from": 454,
+   "to": 489,
+   "text": "integrante de dos personas."
+  },
+  {
+   "from": 489,
+   "to": 528,
+   "text": "Ya le dan clic en crear tanda."
+  },
+  {
+   "from": 530,
+   "to": 598,
+   "text": "Y listo les va a pedir ahora unirse ustedes"
+  },
+  {
+   "from": 598,
+   "to": 676,
+   "text": "primero aquí está lo que se va a pagar pide"
+  },
+  {
+   "from": 676,
+   "to": 754,
+   "text": "el nombre el celular a 10 dígitos y tu CLABE"
+  },
+  {
+   "from": 754,
+   "to": 812,
+   "text": "donde vas a recibir tu ronda que es lo que"
+  },
+  {
+   "from": 812,
+   "to": 873,
+   "text": "te va a tocar y aceptar el aviso de privacidad"
+  },
+  {
+   "from": 873,
+   "to": 938,
+   "text": "Una vez llenos los datos"
+  },
+  {
+   "from": 938,
+   "to": 1005,
+   "text": "vamos a dar aquí en unirme y organizar."
+  },
+  {
+   "from": 1008,
+   "to": 1057,
+   "text": "Y ya se creó la tanda."
+  },
+  {
+   "from": 1057,
+   "to": 1109,
+   "text": "Simplemente aquí pueden invitar por WhatsApp"
+  },
+  {
+   "from": 1109,
+   "to": 1170,
+   "text": "dando clic directamente a este botón o copiar"
+  },
+  {
+   "from": 1170,
+   "to": 1197,
+   "text": "el link de la invitación."
+  },
+  {
+   "from": 1197,
+   "to": 1291,
+   "text": "Probando el botón"
+  },
+  {
+   "from": 1291,
+   "to": 1353,
+   "text": "vamos a mandarlo directamente aquí a un grupo"
+  },
+  {
+   "from": 1353,
+   "to": 1378,
+   "text": "de WhatsApp."
+  },
+  {
+   "from": 1378,
+   "to": 1549,
+   "text": "Y se manda y así es como se ve en WhatsApp"
+  },
+  {
+   "from": 1549,
+   "to": 1693,
+   "text": "simplemente aparece una tanda dan clic y cada"
+  },
+  {
+   "from": 1693,
+   "to": 1736,
+   "text": "persona tiene que llenar los mismos datos"
+  },
+  {
+   "from": 1736,
+   "to": 1874,
+   "text": "que es nombre número de teléfono y la CLABE"
+  },
+  {
+   "from": 1874,
+   "to": 1976,
+   "text": "y una vez ya que el que inició la tanda le"
+  },
+  {
+   "from": 1976,
+   "to": 2038,
+   "text": "de iniciar tanda ya van a poder cada quien"
+  },
+  {
+   "from": 2038,
+   "to": 2125,
+   "text": "pagar su cuota aquí vamos a hacer la prueba"
+  },
+  {
+   "from": 2125,
+   "to": 2211,
+   "text": "con CoDi se está generando el QR de CoDi y"
+  },
+  {
+   "from": 2211,
+   "to": 2280,
+   "text": "en su app de banco aquí van a buscar la parte"
+  },
+  {
+   "from": 2280,
+   "to": 2363,
+   "text": "de operaciones de QR con CoDi escanean y simplemente"
+  },
+  {
+   "from": 2363,
+   "to": 2492,
+   "text": "dan continuar y le dan en confirmar pago y"
+  },
+  {
+   "from": 2492,
+   "to": 2608,
+   "text": "listo es un pago exitoso y en un par de segundos"
+  },
+  {
+   "from": 2608,
+   "to": 2692,
+   "text": "ya se va a registrar aquí como la persona"
+  },
+  {
+   "from": 2692,
+   "to": 2772,
+   "text": "que ya realizó el pago como pagada y aquí"
+  },
+  {
+   "from": 2772,
+   "to": 2882,
+   "text": "van a poder ir viendo los miembros de la tanda"
+  },
+  {
+   "from": 2882,
+   "to": 2935,
+   "text": "quien ya pagó y aquí la actividad reciente"
+  },
+  {
+   "from": 2935,
+   "to": 2965,
+   "text": "quien se va uniendo"
+  },
+  {
+   "from": 2966,
+   "to": 3065,
+   "text": "pago recibido que ya cayó a las 7:13 p.m."
+  },
+  {
+   "from": 3065,
+   "to": 3128,
+   "text": "Y la ronda 1 ya fue fondeada."
+  }
+ ],
+ "pieces": [
+  {
+   "clip": "IMG_3145",
+   "a": 0.55,
+   "b": 4.8,
+   "blur": false,
+   "at": 0.0
+  },
+  {
+   "clip": "IMG_3145",
+   "a": 5.448,
+   "b": 12.95,
+   "blur": false,
+   "at": 3.7946428571428568
+  },
+  {
+   "clip": "IMG_3146",
+   "a": 0.0,
+   "b": 7.85,
+   "blur": false,
+   "at": 10.49285714285714
+  },
+  {
+   "clip": "IMG_3147",
+   "a": 0.45,
+   "b": 13.45,
+   "blur": false,
+   "at": 17.50178571428571
+  },
+  {
+   "clip": "IMG_3148",
+   "a": 0.0,
+   "b": 4.8999999999999995,
+   "blur": false,
+   "at": 29.108928571428567
+  },
+  {
+   "clip": "IMG_3148",
+   "a": 5.348000000000002,
+   "b": 13.6,
+   "blur": false,
+   "at": 33.483928571428564
+  },
+  {
+   "clip": "IMG_3148",
+   "a": 13.6,
+   "b": 19.2,
+   "blur": true,
+   "at": 40.851785714285704
+  },
+  {
+   "clip": "IMG_3148",
+   "a": 29.9,
+   "b": 30.8,
+   "blur": true,
+   "at": 45.851785714285704
+  },
+  {
+   "clip": "IMG_3148",
+   "a": 30.8,
+   "b": 34.3,
+   "blur": false,
+   "at": 46.65535714285713
+  },
+  {
+   "clip": "IMG_3148",
+   "a": 34.3,
+   "b": 37.2,
+   "blur": true,
+   "at": 49.78035714285713
+  },
+  {
+   "clip": "IMG_3148",
+   "a": 37.2,
+   "b": 48.4,
+   "blur": false,
+   "at": 52.36964285714285
+  },
+  {
+   "clip": "IMG_3151",
+   "a": 0.4,
+   "b": 17.2,
+   "blur": false,
+   "at": 62.369642857142836
+  },
+  {
+   "clip": "IMG_3151",
+   "a": 18.8,
+   "b": 20.3,
+   "blur": false,
+   "at": 77.36964285714284
+  },
+  {
+   "clip": "IMG_3151",
+   "a": 20.3,
+   "b": 24.5,
+   "blur": true,
+   "at": 78.70892857142854
+  },
+  {
+   "clip": "IMG_3151",
+   "a": 26.3,
+   "b": 29.2,
+   "blur": false,
+   "at": 82.45892857142854
+  },
+  {
+   "clip": "IMG_3152",
+   "a": 0.9,
+   "b": 22.4,
+   "blur": false,
+   "at": 85.04821428571427
+  }
+ ]
+}
