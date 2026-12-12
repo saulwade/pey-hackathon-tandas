@@ -36,13 +36,13 @@ El monto máximo por cobro del demo está limitado a $1.00 MXN.
 
 Pey no tiene ambiente de pruebas: **cualquier pago es real** y no se devuelve. Es opcional; el video muestra el flujo completo. El cobro solo puede llegar a una CLABE que ya esté activa en Pey, por eso para pagar recomendamos la tanda de ejemplo.
 
-1. Abran la liga de integrante de prueba ("Jurado P.", lugar 2): viene en el campo "Instrucciones para probarlo" del portal (no la publicamos en el repositorio porque es un acceso).
+1. Abran la liga de integrante de prueba ("Jurado P.", lugar 2): va en el campo "Instrucciones" del portal.
 2. Toquen **"Pagar mi cuota"**. Hay dos formas:
    - **"Pagar desde este cel"**: Tanda Clara pide a Pey un **cobro CoDi push** al celular registrado; la notificación llega a la app bancaria y solo hay que aceptar. Sirve cuando el QR está en el mismo teléfono.
    - **QR CoDi**: la app pide a Pey un QR por el monto exacto, con vigencia de 1 hora; se escanea desde la app del banco en otro teléfono.
 3. Regresen al libro; no hace falta recargar.
 
-Si prefieren no pagar, revisen los pagos ya registrados en la tanda de ejemplo y el video.
+Si prefieren no pagar, vean el video.
 
 ## 5. Qué debe verse
 
