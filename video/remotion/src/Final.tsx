@@ -15,7 +15,8 @@ export const BRIDGE = 96; // 3.2 s
 const TRF = 14;
 export const DEMO = cap.durationInFrames;
 export const END = 150;
-export const FINAL_FRAMES = MAIN_FRAMES + BRIDGE + DEMO + END - 3 * TRF;
+export const CREDITS = 135;
+export const FINAL_FRAMES = MAIN_FRAMES + BRIDGE + DEMO + END + CREDITS - 4 * TRF;
 
 /** Puente: "Ahora, en vivo." para que se entienda que sigue la demo real. */
 const Bridge: React.FC = () => {
@@ -110,6 +111,34 @@ const EndCard: React.FC = () => {
   );
 };
 
+
+/** Créditos: quién lo hizo. */
+const Credits: React.FC = () => {
+  const f = useCurrentFrame();
+  const row = (i: number, k: string, v: string) => {
+    const a = io(f, [26 + i * 6, 40 + i * 6], [0, 1]);
+    return (
+      <div key={k} style={{ display: "flex", alignItems: "center", gap: 18, opacity: a, translate: `0 ${(1 - a) * 14}px` }}>
+        <span style={{ width: 150, textAlign: "right", fontSize: 26, fontWeight: 800, letterSpacing: 3, color: C.ink3 }}>{k}</span>
+        <span style={{ fontSize: 40, fontWeight: 800, color: C.ink }}>{v}</span>
+      </div>
+    );
+  };
+  return (
+    <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", fontFamily: FONT }}>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 22 }}>
+        <div style={{ opacity: io(f, [2, 14], [0, 1]), fontSize: 28, fontWeight: 900, letterSpacing: 6, color: C.brand }}>HECHO POR</div>
+        <Words text="Saul Wade" frame={f} start={6} size={130} highlight={["Wade"]} />
+        <div style={{ marginTop: 26, display: "flex", flexDirection: "column", gap: 16, padding: "30px 48px", borderRadius: 28, background: C.surface, boxShadow: "0 14px 40px rgba(30,27,24,.08)" }}>
+          {row(0, "GITHUB", "github.com/saulwade")}
+          {row(1, "LINKEDIN", "Saul Wade")}
+          {row(2, "CÓDIGO", "github.com/saulwade/pey-hackathon-tandas")}
+        </div>
+      </div>
+    </AbsoluteFill>
+  );
+};
+
 const T = springTiming({ config: { damping: 200 }, durationInFrames: TRF });
 const BRIDGE_AT = MAIN_FRAMES - TRF;
 const DEMO_AT = BRIDGE_AT + BRIDGE - TRF;
@@ -133,6 +162,10 @@ export const Final: React.FC = () => (
       <TransitionSeries.Transition presentation={zoomPush()} timing={T} />
       <TransitionSeries.Sequence durationInFrames={END} name="Cierre">
         <EndCard />
+      </TransitionSeries.Sequence>
+      <TransitionSeries.Transition presentation={zoomPush()} timing={T} />
+      <TransitionSeries.Sequence durationInFrames={CREDITS} name="Créditos">
+        <Credits />
       </TransitionSeries.Sequence>
     </TransitionSeries>
     {/* sonido del puente */}
