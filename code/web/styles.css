@@ -721,3 +721,36 @@ details.safe-card[open] > summary { margin-bottom: 14px; }
 }
 .qrbox--paid { width: min(56vw, 200px); transition: width .4s ease; }
 .qrbox--paid .bigcheck { width: 104px; height: 104px; }
+
+/* Guardar imagen del QR (pagar desde el mismo celular) */
+.qrsec { gap: 8px; }
+.qrsec .qrbox { margin-top: 10px; }
+.savebox { display: grid; gap: 8px; margin-top: 4px; }
+.savebox__steps {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px;
+  font-size: .82rem; color: var(--ink-2); font-weight: 600;
+}
+.savebox__steps li { display: inline-flex; align-items: center; gap: 6px; }
+.savebox__steps li + li::before { content: "→"; color: var(--ink-3); font-weight: 400; }
+.qrsec__toggle { justify-self: center; }
+.remindline { display: flex; gap: 8px; align-items: flex-start; text-align: left; font-size: .82rem; }
+.remindline svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--ink-3); }
+.pay .remindline { justify-content: center; }
+
+/* QR vencido: atenuado (img o svg) con aviso y botón encima */
+.qrbox--expired > svg { opacity: .15; filter: grayscale(1) blur(1px); }
+.qrbox__overlay--expired { padding: 12px; }
+.expired { display: grid; gap: 12px; justify-items: center; }
+.expired__tag {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px;
+  background: var(--red-soft); color: var(--red); font-weight: 800;
+}
+.expired__tag svg { width: 18px; height: 18px; }
+.expired .btn { max-width: 100%; white-space: normal; }
+
+/* Después de pagar */
+.paidacts { margin-top: 4px; }
+
+/* Link personal y pista para quien ya se unió en otro navegador */
+.me__link { grid-column: 1 / -1; display: grid; gap: 6px; }
+.actionbar__hint { text-align: center; font-size: .8rem; color: var(--ink-3); }

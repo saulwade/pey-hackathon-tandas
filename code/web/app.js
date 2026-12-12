@@ -380,7 +380,7 @@
     dlg.showModal();
     return dlg;
   }
-  function confirmDialog({ title, text, okText, okClass, input }) {
+  function confirmDialog({ title, text, okText, okClass, input, cancelText, okIcon }) {
     return new Promise((resolve) => {
       let result = null;
       openDialog((close) => {
@@ -400,8 +400,8 @@
         text ? h('p', { class: 'muted', text }) : null,
         field ? h('div', { class: 'field' }, h('label', { for: id + '-in', text: input === 'date' ? 'Fecha de la primera ronda' : 'Cuéntanos qué pasó (opcional)' }), field) : null,
         h('div', { class: 'dlg__actions' },
-          h('button', { type: 'button', class: 'btn', onclick: () => close(), text: 'Cancelar' }),
-          h('button', { type: 'submit', class: `btn ${okClass || 'btn--primary'}`, text: okText || 'Aceptar' })));
+          h('button', { type: 'button', class: 'btn', onclick: () => close(), text: cancelText || 'Cancelar' }),
+          h('button', { type: 'submit', class: `btn ${okClass || 'btn--primary'}` }, okIcon ? icon(okIcon) : null, okText || 'Aceptar')));
         return form;
       }).addEventListener('close', () => resolve(result));
     });
@@ -473,6 +473,9 @@
   function shareLink(tid) {
     return `${location.origin}${location.pathname}${location.search}#/t/${encodeURIComponent(tid)}`;
   }
+  // Lo que hace el Lambda de recordatorios (service._remind_tanda): desde 1 día antes del vencimiento manda una
+  // solicitud de cobro CoDi al celular registrado de quien no ha pagado, si no tiene un QR/solicitud vigente.
+  const REMINDER_NOTE = 'Si no has pagado, desde un día antes de que venza te puede llegar una solicitud de cobro CoDi a la app de tu banco (no en todos los bancos).';
   const IS_PHONE = !!(window.matchMedia && (window.matchMedia('(max-width: 720px)').matches || window.matchMedia('(hover: none) and (pointer: coarse)').matches));
 
   // Mensaje "¿Quién falta?" para el grupo: SOLO nombres abreviados públicos (los del libro) y el link. Nunca teléfonos.
@@ -504,8 +507,26 @@
     if (days > 1) return { cls: days <= 2 ? 'soon' : 'ok', text: `Faltan ${days} días`, days };
     if (days === 1) return { cls: 'soon', text: 'Vence mañana', days };
     if (days === 0) return { cls: 'soon', text: 'Vence hoy', days };
-    return { cls: 'late', text: days === -1 ? 'Venció ayer' : `Venció hace ${-days} días`, days };
+    const ago = days === -1 ? 'Venció ayer' : `Venció hace ${-days} días`;
+    if (!isLate(round)) return { cls: 'soon', text: `${ago} · aún a tiempo`, days };
+    return { cls: 'late', text: ago, days };
   }
+  // Último día con tolerancia (GRACE_DAYS después del vencimiento), en el mismo formato que dueDate.
+  function graceEndIso(round) {
+    const due = parseDay(round && round.dueDate);
+    if (!due) return '';
+    const g = new Date(due.getFullYear(), due.getMonth(), due.getDate() + GRACE_DAYS);
+    return `${g.getFullYear()}-${String(g.getMonth() + 1).padStart(2, '0')}-${String(g.getDate()).padStart(2, '0')}`;
+  }
+  // Texto de vencimiento coherente en encabezado, filas y barra de acciones.
+  function dueText(round) {
+    const d = dueInfo(round);
+    if (!d) return '';
+    if (d.days >= 0) return `Vence ${fmtDay(round.dueDate)}`;
+    if (!isLate(round)) return `Venció el ${fmtDay(round.dueDate)} · aún a tiempo hasta ${fmtDay(graceEndIso(round))}`;
+    return `Venció el ${fmtDay(round.dueDate)}`;
+  }
+  const lcFirst = (txt) => txt.charAt(0).toLowerCase() + txt.slice(1);
   function dueBadge(round) {
     const d = dueInfo(round);
     if (!d) return null;
@@ -548,6 +569,7 @@
     return `¡Únete a mi tanda "${t.name || ''}"! 🙌\n` +
       `Cuota: ${money(t.contributionMxn)} ${FREQ_UNIT[t.frequency] || ''} · ${t.maxMembers} personas.\n` +
       `En tu turno recibes ${money(pot)} directo en tu cuenta por CoDi; nadie guarda el dinero.\n` +
+      'Ten a la mano tu CLABE y una app de banco con CoDi.\n' +
       `Aparta tu lugar aquí: ${shareLink(tid)}`;
   }
 
@@ -630,9 +652,11 @@
       if (c.paidAt) sub.push(h('span', { class: 'line', text: `Pagó ${fmtTs(c.paidAt)}` }));
       if (c.trackingKey) sub.push(h('span', { class: 'line' }, 'Rastreo ', h('span', { class: 'trk', text: c.trackingKey })));
     } else if (st.cls === 'late') {
-      sub.push(h('span', { text: c.status === 'mismatch' ? 'El monto recibido no coincide; se revisa a mano.' : `Venció el ${fmtDay(round.dueDate)}` }));
+      sub.push(h('span', { text: c.status === 'mismatch' ? 'El monto recibido no coincide; se revisa a mano.' : dueText(round) }));
+    } else if (round.status === 'collecting' || round.status === 'pending') {
+      sub.push(h('span', { text: dueText(round) || 'Por pagar' }));
     } else {
-      sub.push(h('span', { text: round.dueDate ? `Vence ${fmtDay(round.dueDate)}` : 'Por pagar' }));
+      sub.push(h('span', { text: 'Sin pagar' }));
     }
     return h('li', {
       class: `item item--${st.cls}${mine ? ' item--me' : ''}${flash ? ' item--flash' : ''}`,
@@ -1087,7 +1111,7 @@
       if (!cur) return h('div');
       return h('div', { class: 'who' }, h('span', { class: 'who__label', text: `Ronda ${cur.round} · recibe` }),
         h('span', { class: 'who__name', text: `#${cur.recipient.slot} ${cur.recipient.name}` }),
-        h('span', { class: 'who__sub', text: `${money(potOf(cur, t))} · vence ${fmtDay(cur.dueDate)}` }),
+        h('span', { class: 'who__sub', text: `${money(potOf(cur, t))} · ${cur.status === 'collecting' && dueText(cur) ? lcFirst(dueText(cur)) : `vence ${fmtDay(cur.dueDate)}`}` }),
         h('span', { class: 'row', style: { gap: '6px' } }, chip(roundState(cur)), cur.status === 'collecting' ? dueBadge(cur) : null));
     }
 
@@ -1095,11 +1119,35 @@
       const parts = [`Lugar #${me.slot}`];
       if (me.clabeLast4) parts.push(`CLABE ••• ${me.clabeLast4}`);
       if (me.isOrganizer) parts.push('Organizas');
+      const canSave = validId(me.memberId) && typeof me.token === 'string' && me.token.length > 8 && t.status !== 'completed' && t.status !== 'cancelled';
       return h('div', { class: 'card me' },
         h('span', { class: 'avatar', 'aria-hidden': 'true', text: initials(me.name) }),
         h('div', null, h('b', { text: `Tú: ${me.name || ''}` }), h('div', { class: 'small muted', text: parts.join(' · ') }),
           me.bankStatus && me.bankStatus !== 'ACTIVE' && t.status === 'open'
-            ? h('div', { class: 'small', style: { color: 'var(--amber)' }, text: 'Tu CLABE se está activando en CoDi.' }) : null));
+            ? h('div', { class: 'small', style: { color: 'var(--amber)' }, text: 'Tu CLABE se está activando en CoDi.' }) : null),
+        canSave ? h('div', { class: 'me__link' },
+          h('button', { class: 'btn btn--sm btn--block', type: 'button', 'data-fk': 'my-link', onclick: () => saveMyLink() },
+            icon('lock'), 'Guarda tu link personal'),
+          h('p', { class: 'small muted', text: 'Ábrelo si cambias de celular o de navegador. No lo reenvíes: con este link se paga a tu nombre.' })) : null);
+    }
+
+    // Link personal = el mismo formato que lee AccessView (#/t/{tid}/acceso?m=&k=&s=&e=), armado con lo guardado aquí.
+    // El token va en el #hash: no viaja al servidor ni queda en sus logs.
+    function personalLink(me) {
+      const q = new URLSearchParams({ m: me.memberId, k: me.token, s: String(me.slot || ''), e: String(me.tokenExpiresAt || '') });
+      return `${location.origin}${location.pathname}${location.search}#/t/${encodeURIComponent(tid)}/acceso?${q}`;
+    }
+    async function saveMyLink() {
+      const me = getMe(tid);
+      if (!me || !me.token) return;
+      const link = personalLink(me);
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'Mi acceso a la tanda', text: `Mi acceso personal a la tanda (lugar #${me.slot}). No lo reenvíes: con este link se paga a mi nombre.`, url: link });
+          return;
+        } catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+      copyText(link, 'Link personal copiado. Guárdalo en un lugar privado; no lo reenvíes.');
     }
 
     function openPanel(t, me) {
@@ -1124,7 +1172,8 @@
         class: 'btn btn--sm', type: 'button', 'data-fk': 'share',
         onclick: async () => {
           if (navigator.share) {
-            try { await navigator.share({ title: t.name, text: `Únete a mi tanda "${t.name}" en Tanda Clara`, url: link }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+            // El mensaje ya trae el link al final: no se pasa `url` aparte para que no salga duplicado.
+            try { await navigator.share({ title: t.name, text: inviteMessage(tid, t) }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
           }
           copyText(link, 'Link copiado. Pégalo en tu grupo.');
         },
@@ -1171,6 +1220,8 @@
         h('ul', { class: 'list', style: { 'margin-top': '10px' }, 'aria-label': `Cuotas de la ronda ${r.round}` },
           contribs.map((c) => contribItem(c, r, me, flash.has(`${r.round}:${c.slot}`)))),
         h('p', { class: 'small muted', style: { 'margin-top': '10px' }, text: `#${r.recipient.slot} ${r.recipient.name} recibe esta ronda y no paga cuota.` }),
+        r.status === 'collecting' && me && contribs.some((c) => c.slot === me.slot && c.status !== 'paid')
+          ? h('p', { class: 'small muted remindline' }, icon('phone'), REMINDER_NOTE) : null,
         r.status === 'collecting' && paidN < contribs.length
           ? h('button', { class: 'btn btn--wa btn--block', type: 'button', 'data-fk': 'who-missing', style: { 'margin-top': '12px' }, onclick: () => shareToWhatsApp(missingMessage(tid, t, r)) },
             icon('chat'), '¿Quién falta? Avisar al grupo')
@@ -1239,14 +1290,23 @@
     // Quien organiza reemite el acceso de alguien que cambió de celular o lo perdió (hallazgo G-7).
     // El link lleva el token nuevo en el #hash (no viaja al servidor); el anterior deja de servir.
     async function recoverAccess(m, btn) {
-      if (!window.confirm(`¿Reenviar acceso a #${m.slot} ${m.name}? Su acceso anterior dejará de funcionar. Mándale el link solo a esa persona.`)) return;
+      // Diálogo propio: en el navegador interno de WhatsApp los diálogos nativos pueden no aparecer.
+      const ok = await confirmDialog({
+        title: `¿Reenviar acceso a #${m.slot} ${m.name}?`,
+        text: 'Su acceso anterior dejará de funcionar. Mándale el link solo a esa persona: con él se paga a su nombre.',
+        okText: 'Reenviar acceso',
+      });
+      if (!ok || destroyed) return;
       btn.disabled = true;
       try {
         const res = await api(`/tandas/${encodeURIComponent(tid)}/slots/${m.slot}/recover`, { method: 'POST', body: {}, auth: getMe(tid) });
         const q = new URLSearchParams({ m: res.memberId, k: res.memberToken, s: String(res.slot), e: String(res.memberTokenExpiresAt || '') });
         const link = `${location.origin}${location.pathname}${location.search}#/t/${encodeURIComponent(tid)}/acceso?${q}`;
         if (navigator.share) {
-          try { await navigator.share({ title: 'Tu acceso a la tanda', text: `Tu acceso a la tanda (lugar #${res.slot}). No lo compartas con nadie más.`, url: link }); return; } catch (_) { /* cancelado */ }
+          try { await navigator.share({ title: 'Tu acceso a la tanda', text: `Tu acceso a la tanda (lugar #${res.slot}). No lo compartas con nadie más.`, url: link }); return; } catch (e) {
+            // Canceló la hoja de compartir: no copiamos a escondidas. Si lo necesita, vuelve a "Reenviar acceso".
+            if (e && e.name === 'AbortError') { toast('No se compartió. Si lo necesitas, toca «Reenviar acceso» otra vez.'); return; }
+          }
         }
         copyText(link, `Link de acceso copiado. Mándaselo solo a #${res.slot}.`);
       } catch (err) {
@@ -1304,7 +1364,10 @@
       const base = `#/t/${encodeURIComponent(tid)}`;
       if (!me) {
         if (t.status === 'open') items.push(h('a', { class: 'btn btn--primary btn--lg btn--block', href: `${base}/unirme`, 'data-fk': 'join' }, icon('plus'), 'Unirme a esta tanda'));
-        else items.push(h('p', { class: 'actionbar__note', text: 'Estás viendo el libro público de esta tanda.' }));
+        else {
+          items.push(h('p', { class: 'actionbar__note', text: 'Estás viendo el libro público de esta tanda.' }));
+          if (t.status === 'active') items.push(h('p', { class: 'actionbar__hint', text: '¿Ya te uniste? Ábrela en el navegador donde te uniste o pide a quien organiza «Reenviar acceso».' }));
+        }
       } else if (t.status === 'open') {
         const full = (data.members || []).length >= t.maxMembers;
         if (me.isOrganizer) {
@@ -1327,7 +1390,7 @@
           if (cur.status !== 'disputed') items.push(h('button', { class: 'btn btn--danger btn--sm btn--block', type: 'button', 'data-fk': 'dispute', onclick: () => disputeRound(cur) }, icon('flag'), 'Reportar un problema'));
         } else if (mine && mine.status !== 'paid' && cur.status === 'collecting') {
           items.push(h('a', { class: 'btn btn--primary btn--lg btn--block', href: `${base}/pagar/${cur.round}`, 'data-fk': 'pay' }, icon('qr'), `Pagar mi cuota · ${money(t.contributionMxn)}`));
-          items.push(h('p', { class: 'actionbar__note', text: `Va directo a ${cur.recipient.name} por CoDi · vence ${fmtDay(cur.dueDate)}` }));
+          items.push(h('p', { class: 'actionbar__note', text: `Va directo a ${cur.recipient.name} por CoDi · ${lcFirst(dueText(cur))}` }));
         } else if (mine && mine.status === 'paid') {
           items.push(h('div', { class: 'done-note' }, icon('check'), `Ya pagaste la ronda ${cur.round}`));
         }
@@ -1371,11 +1434,23 @@
           toast('¡La tanda arrancó! Ronda 1 abierta.', 'ok');
           confetti();
           await load(false).catch(() => {});
+          if (!destroyed) await announceRound1();
         } catch (err) {
           if (err && err.code === 'tanda_not_open') { load(false).catch(() => {}); return; } // ya había arrancado (otra pestaña)
           showErr(err);
         }
       });
+    }
+    // Recién arrancada: invita a quien organiza a avisar al grupo (mismo mensaje que "¿Quién falta?", ronda 1).
+    async function announceRound1() {
+      const r1 = data && (data.rounds || []).find((r) => r.round === 1);
+      if (!r1 || !data.tanda) return;
+      const go = await confirmDialog({
+        title: 'Avisa al grupo que ya pueden pagar',
+        text: `La ronda 1 está abierta: ${r1.recipient ? `recibe #${r1.recipient.slot} ${r1.recipient.name}` : 'ya se puede pagar'}. Manda al grupo quién paga y el link para pagar con CoDi.`,
+        okText: 'Avisar por WhatsApp', okClass: 'btn--wa', okIcon: 'chat', cancelText: 'Ahora no',
+      });
+      if (go && !destroyed) await shareToWhatsApp(missingMessage(tid, data.tanda, r1));
     }
     function confirmRound(r) { return once(() => confirmRoundInner(r)); }
     async function confirmRoundInner(r) {
@@ -1420,7 +1495,7 @@
     const base = `#/t/${encodeURIComponent(tid)}`;
     const me = getMe(tid);
     const wrap = h('section', { class: 'view' });
-    let destroyed = false, poll = null, tick = null, leave = null, pushTick = null, lastLedger = null;
+    let destroyed = false, poll = null, tick = null, pushTick = null, lastLedger = null;
     if (!me) {
       wrap.append(backLink(base, 'Volver al libro'),
         emptyState('Primero únete a la tanda', 'Para pagar una cuota necesitas abrir la tanda desde el celular con el que te uniste.', h('a', { class: 'btn btn--primary', href: base, text: 'Ver la tanda' })));
@@ -1490,6 +1565,73 @@
       return fromString();
     }
 
+    // PNG del QR para "Guardar imagen": el qrImage de Pey si viene; si no, se dibuja el qrString en un canvas.
+    function validImg64(d) {
+      const img64 = typeof d.qrImage === 'string' ? d.qrImage.trim().replace(/^data:image\/png;base64,/, '').replace(/\s+/g, '') : '';
+      return img64 && /^[A-Za-z0-9+/=]+$/.test(img64) && img64.length > 64 ? img64 : '';
+    }
+    function canvasBlob(cv) {
+      return new Promise((resolve, reject) => cv.toBlob((b) => (b ? resolve(b) : reject(new Error('png'))), 'image/png'));
+    }
+    async function qrPngBlob(d) {
+      const img64 = validImg64(d);
+      if (img64) {
+        try {
+          // Se re-dibuja con margen blanco: algunas apps no leen QRs pegados al borde de la imagen.
+          const img = new Image();
+          img.src = `data:image/png;base64,${img64}`;
+          await img.decode();
+          const pad = Math.round(Math.max(img.naturalWidth, img.naturalHeight) * 0.08);
+          const cv = h('canvas', { width: String(img.naturalWidth + pad * 2), height: String(img.naturalHeight + pad * 2) });
+          const ctx = cv.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, cv.width, cv.height);
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(img, pad, pad);
+          return await canvasBlob(cv);
+        } catch (_) { /* se intenta con el qrString */ }
+      }
+      if (!d.qrString || !window.TandaQR) throw new Error('sin QR');
+      const { size, modules } = window.TandaQR.encode(String(d.qrString));
+      const quiet = 4, scale = Math.max(4, Math.floor(720 / (size + quiet * 2)));
+      const dim = (size + quiet * 2) * scale;
+      const cv = h('canvas', { width: String(dim), height: String(dim) });
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, dim, dim);
+      ctx.fillStyle = '#000';
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (modules[y][x]) ctx.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale);
+      return canvasBlob(cv);
+    }
+    async function saveQrImage(d, btn) {
+      if (btn) btn.disabled = true;
+      try {
+        const blob = await qrPngBlob(d);
+        const fname = `qr-codi-tanda-ronda-${n}.png`;
+        let file = null;
+        try { file = new File([blob], fname, { type: 'image/png' }); } catch (_) { file = null; }
+        if (file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: 'QR CoDi de mi cuota' });
+            toast('Listo. Ahora ábrelo desde la app de tu banco (CoDi → pagar desde imagen).', 'ok');
+            return;
+          } catch (e) { if (e && e.name === 'AbortError') return; }
+        }
+        const url = URL.createObjectURL(blob);
+        const a = h('a', { download: fname });
+        a.href = url; // blob: (h() solo acepta # y http/https en href)
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+        toast('Imagen del QR guardada. Ábrela desde la app de tu banco (CoDi → pagar desde imagen).', 'ok');
+      } catch (_) {
+        toast('No pudimos guardar la imagen. Toma una captura de pantalla del QR.', 'err');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
     async function start(force) {
       if (poll) poll.stop();
       clearInterval(tick);
@@ -1551,6 +1693,7 @@
         pushMsg.replaceChildren(notice('ok', 'Abre la app de tu banco',
           `Te llegó una solicitud de cobro CoDi de ${money(r.amountMxn)} a tu número ••${last4}. Si no te llega en 1 minuto, usa el QR o pídele a alguien que lo escanee.`));
         announce(`Solicitud de cobro enviada a tu número terminado en ${last4}.`);
+        collapseQr();
         coolDown(60);
         if (poll) poll.now();
       } catch (err) {
@@ -1585,14 +1728,55 @@
       }
     }
 
+    // Tras mandar la solicitud CoDi al celular, el QR se esconde detrás de un botón: así no se paga dos veces.
+    const qrSection = h('div', { class: 'qrsec stack', id: 'qr-section' });
+    const qrToggle = h('button', {
+      class: 'btn btn--ghost btn--sm btn--block qrsec__toggle', type: 'button', hidden: true, 'aria-controls': 'qr-section', 'aria-expanded': 'true',
+      onclick: () => {
+        const show = qrSection.hidden;
+        qrSection.hidden = !show;
+        qrToggle.setAttribute('aria-expanded', String(show));
+        qrToggle.replaceChildren(icon('qr'), show ? 'Ocultar el QR' : '¿No te llegó? Paga con el QR');
+      },
+    });
+    function collapseQr() {
+      qrSection.hidden = true;
+      qrToggle.hidden = false;
+      qrToggle.setAttribute('aria-expanded', 'false');
+      qrToggle.replaceChildren(icon('qr'), '¿No te llegó? Paga con el QR');
+    }
+    function expandQr() {
+      qrSection.hidden = false;
+      qrToggle.hidden = true;
+    }
+
     function renderCharge(d) {
       let recipientName = '';
       let roundObj = null;
       qrbox.className = 'qrbox';
       qrbox.replaceChildren(qrVisual(d));
+      expandQr();
       setStatus('waiting');
       const qrString = String(d.qrString || '');
       const toLine = h('p', { class: 'pay__to' }, `Ronda ${n} · `, h('span', { text: 'para quien recibe' }));
+      const canSave = !!(validImg64(d) || (d.qrString && window.TandaQR));
+      const saveBtn = canSave ? h('button', {
+        class: `btn ${IS_PHONE ? '' : 'btn--sm '}btn--block`, type: 'button', 'data-fk': 'save-qr',
+        onclick: (e) => saveQrImage(d, e.currentTarget),
+      }, icon('share'), 'Guardar imagen del QR') : null;
+      // En el cel: pagar con el QR desde el MISMO celular = guardar la imagen y abrirla en la app del banco.
+      const saveBox = saveBtn && IS_PHONE ? h('div', { class: 'savebox' },
+        saveBtn,
+        h('ol', { class: 'savebox__steps', 'aria-label': 'Pagar con el QR desde este celular' },
+          h('li', { text: 'Guarda la imagen' }), h('li', { text: 'Abre la app de tu banco' }), h('li', { text: 'CoDi' }),
+          h('li', { text: 'Pagar desde imagen o galería' }))) : null;
+      qrSection.replaceChildren(); // replaceChildren(null) pintaría "null": se usa append(), que ignora los null
+      append(qrSection, [
+        saveBox,
+        IS_PHONE ? h('p', { class: 'push__or', text: 'o escanea este QR desde otro celular' }) : null,
+        qrbox,
+        h('div', null, timer),
+        IS_PHONE ? null : saveBtn]);
       body.replaceChildren(
         h('div', { class: 'card pay stack' },
           h('span', { class: 'eyebrow', text: 'Tu cuota CoDi' }),
@@ -1600,11 +1784,11 @@
           toLine,
           d.simulated ? h('span', null, h('span', { class: 'sim', text: 'Modo desarrollo: el pago se simula' })) : null,
           IS_PHONE ? pushBox : null,
-          IS_PHONE ? h('p', { class: 'push__or', text: 'o escanea este QR desde otro celular' }) : null,
-          qrbox,
-          h('div', null, timer),
+          qrToggle,
+          qrSection,
           status,
           h('p', { class: 'lockline' }, icon('lock'), 'Tu dinero va directo de tu banco a la cuenta de quien recibe. Tanda Clara nunca lo toca.'),
+          h('p', { class: 'small muted remindline' }, icon('phone'), REMINDER_NOTE),
           IS_PHONE ? null : h('details', { class: 'push__alt' },
             h('summary', { class: 'btn btn--ghost btn--sm', text: '¿Prefieres que te llegue el cobro a tu celular?' }), pushBox)),
         h('div', { class: 'card' },
@@ -1616,9 +1800,9 @@
           h('details', { style: { 'margin-top': '16px' } },
             h('summary', { class: 'btn btn--ghost btn--sm', text: '¿Estás en el mismo celular?' }),
             h('div', { class: 'stack', style: { 'margin-top': '10px' } },
-              h('p', { class: 'small muted', text: 'Toma captura del QR y ábrela desde la opción "Escanear desde imagen" de tu app, o copia el código CoDi.' }),
+              h('p', { class: 'small muted', text: 'Toca «Guardar imagen del QR» (o toma captura) y ábrela desde la opción "Pagar desde imagen" o "Galería" de CoDi en tu app.' }),
               qrString ? h('div', { class: 'qrtext', text: qrString }) : null,
-              qrString ? h('button', { class: 'btn btn--sm', type: 'button', onclick: () => copyText(qrString, 'Código CoDi copiado') }, icon('copy'), 'Copiar código CoDi') : null))),
+              qrString ? h('button', { class: 'linkbtn', type: 'button', onclick: () => copyText(qrString, 'Código CoDi copiado') }, 'Copiar código CoDi (avanzado)') : null))),
         h('div', { class: 'card stack' },
           h('h2', { text: '¿Alguien más no ha pagado?' }),
           h('p', { class: 'small muted', text: 'Manda al grupo quién falta con el link de la tanda. Solo van nombres abreviados, nunca teléfonos.' }),
@@ -1671,7 +1855,8 @@
       clearInterval(tick);
       clearInterval(pushTick);
       pushBox.hidden = true;
-      body.querySelectorAll('.push__or, .push__alt').forEach((x) => { x.hidden = true; });
+      expandQr(); // que se vea la palomita aunque el QR estuviera escondido tras la solicitud al cel
+      body.querySelectorAll('.push__or, .push__alt, .savebox, .remindline, [data-fk="save-qr"]').forEach((x) => { x.hidden = true; });
       sessionStorage.removeItem(cacheKey);
       // Un QR CoDi puede pagarse varias veces mientras no venza: lo ocultamos en cuanto se registra el pago.
       qrbox.className = 'qrbox qrbox--paid';
@@ -1692,10 +1877,18 @@
       announce(`¡Pago recibido! Tu cuota de la ronda ${n} quedó registrada${c.trackingKey ? ` con clave de rastreo ${c.trackingKey}` : ''}.`, true);
       confetti();
       const card = body.firstChild;
-      const back = h('a', { class: 'btn btn--jade btn--lg btn--block', href: base }, 'Ver el libro');
-      card.append(back);
+      // Sin redirección automática: que alcance a copiar la clave o avisar al grupo.
+      const back = h('a', { class: 'btn btn--jade btn--lg btn--block', href: base, 'data-fk': 'paid-ledger' }, 'Ver el libro');
+      const led = lastLedger || {};
+      const tName = (led.tanda && led.tanda.name) || me.tandaName || '';
+      const myName = c.name || ''; // nombre abreviado público del libro (nunca teléfono ni CLABE)
+      const waText = `Ya pagué mi cuota de la ronda ${n} de la tanda "${tName}" por CoDi.${myName ? ` — ${myName}` : ''}\n` +
+        `Se ve en el libro público: ${shareLink(tid)}`;
+      card.append(h('div', { class: 'stack paidacts' },
+        back,
+        h('button', { class: 'btn btn--wa btn--block', type: 'button', 'data-fk': 'paid-wa', onclick: () => shareToWhatsApp(waText) }, icon('chat'), 'Avisar al grupo que ya pagué'),
+        c.trackingKey ? h('button', { class: 'btn btn--sm btn--block', type: 'button', 'data-fk': 'paid-trk', onclick: () => copyText(String(c.trackingKey), 'Clave de rastreo copiada') }, icon('copy'), 'Copiar clave de rastreo') : null));
       back.focus({ preventScroll: true });
-      leave = setTimeout(() => { if (!destroyed) location.hash = base; }, 6500);
     }
 
     function expired() {
@@ -1704,14 +1897,20 @@
       sessionStorage.removeItem(cacheKey);
       qrbox.className = 'qrbox qrbox--expired';
       setStatus('expired');
-      const again = h('button', { class: 'btn btn--primary btn--block', type: 'button', onclick: () => start(true) }, icon('qr'), 'Generar un QR nuevo');
-      if (!status.nextSibling || !status.nextSibling.matches || !status.nextSibling.matches('.btn')) status.after(again);
+      body.querySelectorAll('[data-fk="save-qr"]').forEach((b) => { b.disabled = true; });
+      if (!qrbox.querySelector('.qrbox__overlay')) {
+        qrbox.append(h('div', { class: 'qrbox__overlay qrbox__overlay--expired' },
+          h('div', { class: 'expired' },
+            h('b', { class: 'expired__tag' }, icon('clock'), 'QR vencido'),
+            h('button', { class: 'btn btn--primary', type: 'button', 'data-fk': 'new-qr', onclick: () => start(true) }, icon('qr'), 'Generar un QR nuevo'))));
+      }
+      expandQr();
     }
 
     start(false);
     return {
       el: wrap, title: `Pagar ronda ${n} · Tanda Clara`,
-      destroy() { destroyed = true; if (poll) poll.stop(); clearInterval(tick); clearInterval(pushTick); clearTimeout(leave); },
+      destroy() { destroyed = true; if (poll) poll.stop(); clearInterval(tick); clearInterval(pushTick); },
     };
   }
 

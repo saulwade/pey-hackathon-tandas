@@ -63,6 +63,18 @@ def wait_up(url: str, timeout=10):
     raise RuntimeError("el mock no arrancó")
 
 
+def wait_js(page, expr: str, timeout=5000):
+    """Como page.wait_for_function, pero con page.evaluate en un ciclo: el CSP de index.html (sin 'unsafe-eval')
+    bloquea el sondeo por string de wait_for_function."""
+    t0 = time.time()
+    while True:
+        if page.evaluate(expr):
+            return
+        if (time.time() - t0) * 1000 > timeout:
+            raise TimeoutError(f"no se cumplió: {expr}")
+        page.wait_for_timeout(150)
+
+
 def try_decode_qr(png_path: Path):
     try:
         import cv2  # noqa: PLC0415
@@ -136,7 +148,7 @@ class Run:
 
     @staticmethod
     def last_wa_text(page) -> str:
-        page.wait_for_function("window.__opened && window.__opened.length > 0", timeout=5000)
+        wait_js(page, "window.__opened && window.__opened.length > 0", timeout=5000)
         url = page.evaluate("window.__opened.pop()")
         assert url.startswith("https://wa.me/?text="), url
         return urllib.parse.unquote(url.split("text=", 1)[1])
@@ -178,10 +190,15 @@ class Run:
             expect(msg).to_contain_text("••" + person["phone"][-4:])
             pushes = self.dev("/dev/pushes", {})["pushes"]
             assert pushes and pushes[-1]["last4"] == person["phone"][-4:]
+            # Tras la solicitud al cel, el QR se esconde detrás de "¿No te llegó? Paga con el QR" (evita pagar doble)
+            expect(page.locator("#qr-section")).to_be_hidden()
+            toggle = page.locator(".qrsec__toggle")
+            expect(toggle).to_contain_text("¿No te llegó?")
             if self.kind == "mobile":
                 self.shot(page, "06b-pagar-desde-este-cel", full=False)
             expect(page.locator(".waiting--paid")).to_contain_text("Pagada", timeout=20000)
-            page.wait_for_url(re.compile(rf"#/t/{tid}$"), timeout=10000)
+            expect(page.locator("#qr-section")).to_be_visible()  # la palomita se ve aunque el QR estuviera escondido
+            self.leave_paid(page, tid)
         finally:
             self.dev("/dev/autopay", {"charge": True, "push": True})
 
@@ -193,6 +210,25 @@ class Run:
         page.wait_for_selector(".qrbox > svg, .qrbox > img")
         expect(page.locator(".waiting")).to_contain_text("Esperando")
         expect(page.locator(".pay__to")).to_contain_text("para #1")
+        assert "null" not in page.locator(".pay").inner_text(), "texto 'null' suelto en la vista de pago"
+        self.no_overflow(page, "pagar")
+        save = page.locator('[data-fk="save-qr"]')
+        expect(save).to_be_visible()
+        if self.kind == "mobile":
+            assert save.bounding_box()["y"] < page.locator(".qrbox").bounding_box()["y"], "guardar imagen va antes del QR en móvil"
+            expect(page.locator(".savebox__steps")).to_contain_text("galería")
+        # Sin hoja de compartir nativa (headless): cae a la descarga del PNG
+        page.evaluate("Object.defineProperty(navigator, 'share', { value: undefined, configurable: true })")
+        with page.expect_download() as dl:
+            save.click()
+        png = SHOTS / f".{self.kind}-qr-guardado.png"
+        dl.value.save_as(str(png))
+        assert png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", "la descarga debe ser un PNG"
+        txt = try_decode_qr(png)
+        png.unlink(missing_ok=True)
+        if txt is not None:
+            assert txt == page.locator(".qrtext").text_content(), "el PNG guardado debe ser el mismo QR"
+            print("  PNG guardado decodificado OK")
         if shoot:
             self.shot(page, f"0{6 if n == 1 else 8}-pagar-qr")
         if qr_check:
@@ -208,6 +244,29 @@ class Run:
         expect(page.locator(".qrbox > svg, .qrbox > img")).to_have_count(0)  # el QR se oculta tras pagar
         if shoot:
             self.shot(page, "07-pagado-celebracion", full=False)
+        # "Avisar al grupo que ya pagué": nombre de la tanda, ronda y nombre abreviado; nunca teléfono ni CLABE
+        self.capture_wa(page)
+        page.locator('[data-fk="paid-wa"]').click()
+        txt = self.last_wa_text(page)
+        assert "Tanda de la oficina" in txt and f"ronda {n}" in txt and "Ana G." in txt, txt
+        for p in PEOPLE:
+            assert p["phone"] not in txt and p["clabe"] not in txt and p["clabe"][-4:] not in txt, txt
+        self.no_overflow(page, "pagado")
+        trk = page.locator(".waiting .trk").text_content()
+        page.locator('[data-fk="paid-trk"]').click()
+        page.wait_for_timeout(400)
+        assert page.evaluate("navigator.clipboard.readText()") == trk, "debe copiar la clave de rastreo"
+        self.leave_paid(page, tid)
+
+    @staticmethod
+    def no_overflow(page, where):
+        w = page.evaluate("[document.documentElement.scrollWidth, window.innerWidth]")
+        assert w[0] <= w[1], f"desborde horizontal en {where}: {w}"
+
+    def leave_paid(self, page, tid):
+        page.wait_for_timeout(7500)  # antes se iba solo a los 6.5 s: ya no
+        assert re.search(r"/pagar/\d+$", page.url), "la vista de pagado no debe redirigir sola"
+        page.locator('[data-fk="paid-ledger"]').click()
         page.wait_for_url(re.compile(rf"#/t/{tid}$"), timeout=10000)
 
 
@@ -254,6 +313,14 @@ def flow(run: Run):
     expect(org.locator("dialog")).to_be_visible()
     run.shot(org, "05c-iniciar-dialogo", full=False)
     org.locator("dialog button[type=submit]").click()
+    expect(org.locator("dialog")).to_contain_text("Avisa al grupo que ya pueden pagar", timeout=10000)
+    run.shot(org, "05d-avisar-grupo-ronda1", full=False)
+    run.capture_wa(org)
+    org.locator("dialog button[type=submit]").click()
+    txt = run.last_wa_text(org)
+    assert "ronda 1" in txt and "Ana G." in txt and "Beto R." in txt, txt
+    for p in PEOPLE:
+        assert p["phone"] not in txt and p["clabe"][-4:] not in txt, txt
     expect(org.locator(".who__name")).to_contain_text("Saul W.")
     org.wait_for_timeout(4500)  # que se vayan el aviso y el confeti
     run.shot(org, "06a-libro-ronda1")
@@ -291,15 +358,16 @@ def flow(run: Run):
     org.evaluate("""(tid) => { const s = JSON.parse(localStorage.getItem('tandaClara:v1'));
         s.members[tid].tokenRefreshAfter = 1; localStorage.setItem('tandaClara:v1', JSON.stringify(s)); }""", tid)
     org.reload()
-    org.wait_for_function(f"{get_tok} !== {old_tok!r}", timeout=10000)
+    wait_js(org, f"{get_tok} !== {old_tok!r}", timeout=10000)
     expect(org.get_by_role("link", name=re.compile("Pagar mi cuota"))).to_be_visible()  # el token nuevo sí autentica
     print("  rotación de token OK")
 
     # Recuperar acceso (G-7): el organizador reenvía el acceso de #3; en un celular nuevo funciona y el viejo ya no
     org.evaluate("Object.defineProperty(navigator, 'share', { value: undefined, configurable: true })")
-    org.once("dialog", lambda d: d.accept())
     org.locator('[data-fk="recover-3"]').click()
-    org.wait_for_function("navigator.clipboard.readText().then(t => t.includes('/acceso?'))", timeout=10000)
+    expect(org.locator("dialog")).to_contain_text("Reenviar acceso")
+    org.locator("dialog button[type=submit]").click()
+    wait_js(org, "navigator.clipboard.readText().then(t => t.includes('/acceso?'))", timeout=10000)
     link = org.evaluate("navigator.clipboard.readText()")
     assert "#/t/" in link and "&k=v1." in link
     nuevo = run.page()
@@ -319,6 +387,7 @@ def flow(run: Run):
     viewer.goto(f"{run.base}#/t/{tid}")
     viewer.wait_for_selector(".tcard h1")
     expect(viewer.locator(".actionbar__note")).to_contain_text("libro público")
+    expect(viewer.locator(".actionbar__hint")).to_contain_text("Reenviar acceso")
     body = viewer.locator("body").inner_text()
     for p in PEOPLE:  # nunca teléfonos ni CLABEs en la vista pública
         assert p["phone"] not in body and p["clabe"] not in body and p["clabe"][-4:] not in body, "dato sensible visible"
@@ -331,6 +400,70 @@ def flow(run: Run):
     # Recibí de otro miembro → error mapeado (not_recipient no aplica: el botón no aparece); pagar fuera de turno:
     nuevo.goto(f"{run.base}#/t/{tid}/pagar/1")  # #3 ahora vive en el celular nuevo (el viejo quedó revocado)
     expect(nuevo.locator(".notice")).to_contain_text("no está recibiendo pagos", timeout=10000)
+
+    # "Guarda tu link personal": mismo formato que lee AccessView; abre la tanda en otro navegador
+    org.goto(f"{run.base}#/t/{tid}")
+    org.wait_for_selector(".tcard h1")
+    org.evaluate("Object.defineProperty(navigator, 'share', { value: undefined, configurable: true })")
+    me_card = org.locator(".card.me")
+    expect(me_card).to_contain_text("No lo reenvíes")
+    run.no_overflow(org, "libro")
+    org.locator('[data-fk="my-link"]').click()
+    wait_js(org, "navigator.clipboard.readText().then(t => t.includes('/acceso?') && t.includes('k=v1.'))", timeout=5000)
+    my_link = org.evaluate("navigator.clipboard.readText()")
+    if run.kind == "mobile":
+        me_card.scroll_into_view_if_needed()
+        run.shot(org, "13-mi-link-personal", full=False)
+        me_card.screenshot(path=str(SHOTS / f"{run.kind}-13b-mecard.png"))
+    otro = run.page()
+    otro.goto(my_link)
+    otro.wait_for_url(re.compile(rf"#/t/{tid}$"), timeout=10000)
+    expect(otro.locator(".card.me")).to_contain_text("Lugar #1")
+    otro.context.close()
+    print("  link personal OK")
+
+    # QR vencido: el charge se responde con expiresAt a 3 s (sin autopago) → overlay "QR vencido" + "Generar un QR nuevo"
+    run.dev("/dev/autopay", {"charge": False, "push": False})
+    try:
+        def short_exp(route):
+            resp = route.fetch()
+            d = resp.json()
+            d["expiresAt"] = int(time.time()) + 3
+            d.pop("expiresInSeconds", None)
+            route.fulfill(response=resp, json=d)
+        org.route(re.compile(r".*/rounds/\d+/charge$"), short_exp)
+        org.goto(f"{run.base}#/t/{tid}/pagar/2")
+        org.wait_for_selector(".qrbox > svg, .qrbox > img")
+        expect(org.locator(".qrbox--expired .expired__tag")).to_contain_text("QR vencido", timeout=10000)
+        expect(org.locator('[data-fk="save-qr"]')).to_be_disabled()
+        run.no_overflow(org, "qr vencido")
+        if run.kind == "mobile":
+            org.locator(".qrbox").scroll_into_view_if_needed()
+            run.shot(org, "14-qr-vencido", full=False)
+        org.unroute(re.compile(r".*/rounds/\d+/charge$"))
+        org.locator('[data-fk="new-qr"]').click()
+        expect(org.locator(".qrbox--expired")).to_have_count(0, timeout=10000)
+        expect(org.locator(".waiting")).to_contain_text("Esperando")
+        print("  QR vencido OK")
+    finally:
+        run.dev("/dev/autopay", {"charge": True, "push": True})
+
+    # Tolerancia: un día después del vencimiento la fila dice "Venció el … · aún a tiempo hasta …"
+    led = json.loads(urllib.request.urlopen(f"{run.base}tandas/{tid}", timeout=5).read())
+    r2 = next(r for r in led["rounds"] if r["round"] == 2)
+    y, m, d = (int(x) for x in r2["dueDate"][:10].split("-"))
+    import datetime as _dt
+    late = _dt.datetime(y, m, d, 12) + _dt.timedelta(days=1)
+    tol = run.page()
+    tol.clock.set_fixed_time(late)
+    tol.goto(f"{run.base}#/t/{tid}")
+    tol.wait_for_selector(".roundcard")
+    row = tol.locator('.roundcard .item[data-slot="3"]')
+    expect(row).to_contain_text("Venció el")
+    expect(row).to_contain_text("aún a tiempo hasta")
+    expect(tol.locator(".who__sub")).to_contain_text("aún a tiempo hasta")
+    tol.context.close()
+    print("  copy de tolerancia OK")
 
     # Skeleton de carga: la petición del libro se deja colgada a propósito
     sk = run.page()
