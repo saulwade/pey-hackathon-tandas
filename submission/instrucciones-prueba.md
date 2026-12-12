@@ -1,5 +1,5 @@
 <!-- NOTA PARA SAUL (no se pega; count_words.py no cuenta comentarios HTML):
-Solo queda el [CONFIRMAR] del video (liga de YouTube). La "Tanda para jueces" (d61aa5658b) se creó el 11 dic.
+Sin [CONFIRMAR] pendientes. La "Tanda para jueces" (d61aa5658b) se creó el 11 dic.
 Límite: 1000 palabras. -->
 
 # Instrucciones de prueba · Tanda Clara
@@ -7,7 +7,7 @@ Límite: 1000 palabras. -->
 ## 1. Ligas
 
 - **Demo público:** https://d2zs3p9aqz129r.cloudfront.net
-- **Video (≤ 3 min):** [CONFIRMAR TRAS GRABACIÓN DEL JUEVES: URL DEL VIDEO EN YOUTUBE, NO LISTADO]
+- **Video (≤ 3 min):** https://youtu.be/3eivIrMrV4w
 - **Código:** https://github.com/saulwade/pey-hackathon-tandas
 - **Pitch deck:** `submission/deck/index.html` en el repositorio (también en `.pptx`).
 

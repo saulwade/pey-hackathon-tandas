@@ -6,7 +6,7 @@ Se puede reenviar mientras el hackatón siga abierto.
 
 **product:** https://d2zs3p9aqz129r.cloudfront.net
 
-**demo:** [CONFIRMAR TRAS GRABACIÓN: URL DEL VIDEO EN YOUTUBE, NO LISTADO]
+**demo:** https://youtu.be/3eivIrMrV4w
 
 **Instrucciones para probarlo (opcional):**
 
